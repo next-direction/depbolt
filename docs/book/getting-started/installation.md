@@ -6,7 +6,31 @@ Use Linux x86_64 with Git, Rust 1.90 or later (including Cargo), CMake 3.20+, Ni
 The central root is built in. For other Zot registries, [import your registry root](../dependencies/trust.md#application-maintainers-and-build-ci).
 Publishers also need OpenSSH client tools and an agent for [signing](../dependencies/trust.md#set-up-signing).
 
-From the root of your depbolt checkout, run
+## Get depbolt
+
+The [1.0.0-beta.1 release](https://github.com/next-direction/depbolt/releases/tag/v1.0.0-beta.1) ships as source code. Choose one of the two options below. Both give you the same version.
+
+### Download the source archive
+
+Save the [source archive (.tar.gz)](https://github.com/next-direction/depbolt/archive/refs/tags/v1.0.0-beta.1.tar.gz) and open a terminal in your download directory. Extract it and enter the source directory.
+
+```sh
+tar -xzf depbolt-1.0.0-beta.1.tar.gz
+cd depbolt-1.0.0-beta.1
+```
+
+### Clone the release with Git
+
+To use the [GitHub repository](https://github.com/next-direction/depbolt), run the following in a directory where you want to keep the source. Git needs SHA-256 repository support. The detached HEAD message is expected when checking out a release tag.
+
+```sh
+git clone --branch v1.0.0-beta.1 --depth 1 https://github.com/next-direction/depbolt.git
+cd depbolt
+```
+
+## Build and install
+
+From the source directory you entered above, run
 
 ```sh
 cargo install --locked --path .
