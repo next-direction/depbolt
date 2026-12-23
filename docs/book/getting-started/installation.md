@@ -13,6 +13,8 @@ cargo install --locked --path .
 depbolt --version
 ```
 
+For this checkout, expect `depbolt 1.0.0-beta.1`. If you see another version, run `command -v depbolt` to check which executable your shell found.
+
 Cargo installs the executable in its binary directory, usually `$HOME/.cargo/bin`. Add that directory to `PATH` if the shell cannot find depbolt. Cargo needs network access to fetch missing Rust dependencies. With a populated Cargo cache, add `--offline` to the installation command.
 
 For a local development build, run `cargo build --locked` and use `target/debug/depbolt` directly. The following chapters assume that `depbolt` is on your `PATH`.

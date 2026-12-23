@@ -1,14 +1,14 @@
 [package]
 name = "depbolt"
 default-run = "depbolt"
-version = "0.1.0"
+version = "1.0.0-beta.1"
 license = "MIT"
 description = "A Linux-first C++20 package and build manager using CMake and Ninja"
 homepage = "https://depbolt.dev"
 repository = "https://github.com/next-direction/depbolt"
 # Nested checkouts may contain private files even when ignored by Git.
 include = [
-    "/build.rs", "/src/", "/tests/", "/docs/", "/README.md", "/LICENSE", "/Cargo.lock",
+    "/build.rs", "/src/", "/tests/", "/docs/", "/README.md", "/SECURITY.md", "/LICENSE", "/Cargo.lock",
     "/Dockerfile.trust", "/Dockerfile.trust.dockerignore", "/.github/workflows/ci.yml",
 ]
 edition = "2024"

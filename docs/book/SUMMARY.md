@@ -2,6 +2,8 @@
 
 [Introduction](README.md)
 
+[Roadmap](roadmap.md)
+
 # Getting Started
 
 - [Experimental Status and Safe Usage](getting-started/experimental.md)

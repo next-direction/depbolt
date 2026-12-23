@@ -27,10 +27,12 @@ The public service may be interrupted and packages may be withdrawn. A lockfile 
 
 ## Reporting problems
 
-For ordinary bugs, include the depbolt revision, operating system, compiler version and a minimal example in a [GitHub issue](https://github.com/next-direction/depbolt/issues). Remove credentials and private paths from logs. Keep suspected vulnerabilities and exploit details private. For a suspicious package, contact the registry operator privately with the package name, version and digest.
+For ordinary bugs, include the depbolt revision, operating system, compiler version and a minimal example in a [GitHub issue](https://github.com/next-direction/depbolt/issues). Remove credentials and private paths from logs.
+
+[Report vulnerabilities in depbolt privately on GitHub](https://github.com/next-direction/depbolt/security/advisories/new). Use the same form for suspicious packages on `registry.depbolt.dev`. Include the package name, version and digest if available. For other registries, contact the operator privately. If the form is unavailable, ask for a private reporting channel without sharing any details publicly.
 
 depbolt is provided without warranty under the [MIT License](https://github.com/next-direction/depbolt/blob/main/LICENSE).
 
 ---
 
-[Handbook](../README.md) · [Contents](../SUMMARY.md) · [Next · Installation](installation.md)
+[Handbook](../README.md) · [Roadmap](../roadmap.md) · [Contents](../SUMMARY.md) · [Next · Installation](installation.md)

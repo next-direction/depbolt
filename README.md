@@ -1,13 +1,13 @@
 # depbolt
 
 > [!WARNING]
-> **Experimental software. Use at your own risk.**
+> **depbolt 1.0.0-beta.1 is experimental. Use at your own risk.**
 > Commands and file formats may change. We discourage production use.
 > [Read about current limitations and safe usage](docs/book/getting-started/experimental.md).
 
 depbolt is a package and build manager for C++20 projects on Linux. It resolves dependencies, records exact sources in a lockfile and builds applications and libraries with CMake and Ninja.
 
-[Handbook](docs/book/README.md) · [Package catalog](https://depbolt.dev/packages/) · [CLI reference](docs/book/reference/cli.md)
+[Handbook](docs/book/README.md) · [Roadmap](docs/book/roadmap.md) · [Package catalog](https://depbolt.dev/packages/) · [CLI reference](docs/book/reference/cli.md)
 
 ## Install from source
 
@@ -51,6 +51,10 @@ Run `cargo build --locked` to build `target/debug/depbolt` and `cargo test --loc
 ### Rust formatting
 
 Run `cargo fmt --all` before staging Rust changes. To check formatting on every commit, enable the repository hook with `git config --local core.hooksPath .githooks`.
+
+## Security
+
+[Report suspected vulnerabilities privately](SECURITY.md). Keep sensitive details out of public issues.
 
 ## License
 

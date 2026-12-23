@@ -2,7 +2,7 @@
 
 Build a Linux application, resolve its dependencies and reuse compiled libraries with one command-line tool. depbolt generates a CMake build and runs Ninja for you.
 
-[Experimental status and safe usage](getting-started/experimental.md) · **[Start with installation](getting-started/installation.md)** · [All chapters](SUMMARY.md) · [CLI reference](reference/cli.md)
+[Experimental status and safe usage](getting-started/experimental.md) · **[Start with installation](getting-started/installation.md)** · [Roadmap](roadmap.md) · [All chapters](SUMMARY.md) · [CLI reference](reference/cli.md)
 
 ## Choose a starting point
 
@@ -16,6 +16,6 @@ Build a Linux application, resolve its dependencies and reuse compiled libraries
 | Prepare a library archive | [Package author checklist](reference/manifest.md#package-author-checklist) and [development overrides](reference/configuration.md#development-overrides) |
 | Diagnose a failed build | [Troubleshooting](troubleshooting.md) |
 
-This handbook follows the code in the same checkout. Read the copy at your Git revision for matching instructions. Examples after Getting Started are independent. Merge entries into existing TOML tables instead of declaring a table twice.
+This handbook covers depbolt `1.0.0-beta.1`. Read the copy at your Git revision for matching instructions. Examples after Getting Started are independent. Merge entries into existing TOML tables instead of declaring a table twice.
 
 > **Trust boundary** · Inspect project files and dependencies before building. Only [builds and tests with Zot dependencies](dependencies/registries.md#build-from-zot) use Bubblewrap. Applications started with `run` execute on the host.
