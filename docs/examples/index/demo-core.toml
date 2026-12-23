@@ -1,0 +1,7 @@
+schema-version = 1
+name = "demo-core"
+
+[[versions]]
+version = "0.1.0"
+git = "../../../demo-core"
+commit = "163b28b0326238db19c012cbab529b591d977899e9cd8f9f33d6d8f1bf59b58c"

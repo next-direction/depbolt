@@ -1,0 +1,10 @@
+/target/
+
+/.vscode/settings.json
+/depbolt-infrastructure/
+/depbolt-packages/
+/depbolt-internal/
+/AGENTS.md
+/TASKS.md
+/progress.md
+/planning

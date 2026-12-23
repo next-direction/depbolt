@@ -1,0 +1,77 @@
+[
+  {
+    "manifest-digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "archive-digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "config": {
+      "schema-version": 1,
+      "kind": "release",
+      "name": "next-direction/demo-core",
+      "version": "0.1.0",
+      "description": "C++20 library for structured records.",
+      "license": "LicenseRef-Example"
+    }
+  },
+  {
+    "manifest-digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "archive-digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "config": {
+      "schema-version": 1,
+      "kind": "release",
+      "name": "next-direction/demo-core",
+      "version": "0.1.1",
+      "description": "C++20 library for formatting structured records.",
+      "license": "LicenseRef-Example",
+      "dependencies": {
+        "fmtlib/fmt": {
+          "version": "^11.2.0",
+          "registry": "https://registry.depbolt.dev/depbolt"
+        },
+        "next-direction/demo-common": {
+          "version": "^0.1.0"
+        }
+      }
+    }
+  },
+  {
+    "manifest-digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "archive-digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "config": {
+      "schema-version": 1,
+      "kind": "release",
+      "name": "next-direction/demo-common",
+      "version": "0.1.0",
+      "description": "Shared types for demo libraries.",
+      "license": "LicenseRef-Example"
+    }
+  },
+  {
+    "manifest-digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "config": {
+      "schema-version": 1,
+      "kind": "yank",
+      "name": "next-direction/demo-core",
+      "version": "0.1.0",
+      "id": "550e8400-e29b-41d4-a716-446655440000"
+    }
+  },
+  {
+    "manifest-digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "config": {
+      "schema-version": 1,
+      "kind": "unyank",
+      "name": "next-direction/demo-core",
+      "version": "0.1.0",
+      "yank-id": "550e8400-e29b-41d4-a716-446655440000"
+    }
+  },
+  {
+    "manifest-digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "config": {
+      "schema-version": 1,
+      "kind": "yank",
+      "name": "next-direction/demo-core",
+      "version": "0.1.0",
+      "id": "550e8400-e29b-41d4-a716-446655440001"
+    }
+  }
+]

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+snapshot=$(mktemp -d)
+trap 'rm -rf -- "$snapshot"' EXIT
+
+# Copy the index so partially staged files are checked as Git will commit them.
+git checkout-index --all --prefix="$snapshot/"
+
+if ! (cd "$snapshot" && cargo fmt --all -- --check); then
+    printf '%s\n' 'Rust format check failed. Run cargo fmt --all, then stage the intended changes.' >&2
+    exit 1
+fi

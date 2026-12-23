@@ -1,0 +1,52 @@
+schema-version = 1
+
+[package]
+name = "adapter-probe"
+version = "0.1.0"
+
+[build]
+kind = "executable"
+cpp-standard = 20
+
+[dependencies]
+fmt = { path = "../fmt" }
+spdlog = { path = "../spdlog" }
+yaml = { path = "../yaml", linkage = "shared" }
+json = { path = "../json" }
+catch = { path = "../catch" }
+
+[adapters.fmt]
+kind = "cmake-library"
+cpp-standard = 20
+cmake-package = "fmt"
+target = "fmt::fmt"
+cmake-options = { FMT_DOC = false, FMT_TEST = false }
+
+[adapters.spdlog]
+kind = "cmake-library"
+cpp-standard = 20
+cmake-package = "spdlog"
+target = "spdlog::spdlog"
+dependencies = ["fmt"]
+cmake-options = { SPDLOG_BUILD_EXAMPLE = false, SPDLOG_FMT_EXTERNAL = true }
+
+[adapters.yaml]
+kind = "cmake-library"
+cpp-standard = 20
+cmake-package = "yaml-cpp"
+target = "yaml-cpp::yaml-cpp"
+linkage = ["shared"]
+cmake-options = { YAML_CPP_BUILD_TESTS = false, YAML_CPP_BUILD_TOOLS = false }
+
+[adapters.json]
+kind = "cmake-interface"
+cpp-standard = 20
+cmake-package = "nlohmann_json"
+target = "nlohmann_json::nlohmann_json"
+cmake-options = { JSON_BuildTests = false, JSON_Diagnostics = true }
+
+[adapters.catch]
+kind = "cmake-library"
+cpp-standard = 20
+cmake-package = "Catch2"
+target = "Catch2::Catch2WithMain"

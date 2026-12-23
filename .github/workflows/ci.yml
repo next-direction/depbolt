@@ -1,0 +1,108 @@
+name: Rust CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      online_smoke:
+        description: Run the optional smoke test with real GitHub packages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Rust checks on Linux
+    runs-on: ubuntu-24.04
+    env:
+      # Test the minimum Rust version declared in Cargo.toml.
+      RUSTUP_TOOLCHAIN: '1.90.0'
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust, rustfmt and Clippy
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Verify C++ toolchain
+        run: |
+          cargo test --locked --lib toolchain::tests::installed_toolchain -- --ignored --nocapture
+          cargo test --locked --lib identity::compatibility::tests::installed_profiles -- --ignored
+
+      - name: Run build integration tests
+        run: cargo test --locked --test build --test workspaces --test registry_config -- --include-ignored
+
+      - name: Run controlled HTTPS integration tests
+        run: bash tests/fixtures/https-git-cache.sh
+
+      - name: Prepare disposable Zot and Bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-requests openssh-client apache2-utils bubblewrap cmake g++ ninja-build libsecret-tools gnome-keyring dbus-daemon
+          /usr/bin/bwrap --version
+          image=$(/usr/bin/python3 -c 'import runpy; print(runpy.run_path("docs/examples/registry-events.py")["IMAGE"])')
+          docker pull "$image"
+          cargo build --locked
+
+      - name: Verify login and logout with an isolated Linux keyring
+        timeout-minutes: 2
+        run: bash docs/examples/registry-keyring.sh
+
+      - name: Verify Zot resolution and locked downloads
+        timeout-minutes: 5
+        run: PATH=/usr/bin:$PATH python3 docs/examples/registry-acceptance.py
+
+      - name: Verify trust renewal and rollback protection
+        timeout-minutes: 5
+        run: PATH=/usr/bin:$PATH python3 docs/examples/registry-trust.py
+
+      - name: Check Bubblewrap namespaces on the Ubuntu runner
+        run: |
+          probe=(/usr/bin/bwrap --unshare-all --unshare-user --disable-userns
+                 --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64
+                 --chdir / -- /usr/bin/true)
+          if ! "${probe[@]}"; then
+            # Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor.
+            # Grant only the system bwrap executable on this disposable VM.
+            test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+            sudo apparmor_parser --add <<'PROFILE'
+          abi <abi/4.0>,
+          profile depbolt-ci-bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+            "${probe[@]}"
+          fi
+
+      - name: Verify offline Zot builds and Bubblewrap isolation
+        timeout-minutes: 5
+        run: PATH=/usr/bin:$PATH python3 docs/examples/registry-sandbox.py
+
+      - name: Run real-package network smoke test
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.online_smoke }}
+        run: bash tests/fixtures/real-packages.sh
+
+      - name: Verify the compiled registry default and trust boundary
+        env:
+          DEPBOLT_DEFAULT_REGISTRY: https://packages.example.org/team
+        run: |
+          cargo test --locked --lib --test cli
+          if DEPBOLT_DEFAULT_REGISTRY=http://packages.example.org/team cargo check --locked 2>invalid-registry.log; then
+            exit 1
+          fi
+          grep -F 'DEPBOLT_DEFAULT_REGISTRY must be a canonical HTTPS' invalid-registry.log

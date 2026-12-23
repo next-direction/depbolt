@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(AdapterProbe LANGUAGES CXX)
+enable_testing()
+find_package(fmt CONFIG REQUIRED)
+find_package(spdlog CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+find_package(Catch2 CONFIG REQUIRED)
+find_package(yaml-cpp CONFIG REQUIRED)
+add_executable(probe src/main.cpp)
+target_compile_features(probe PRIVATE cxx_std_20)
+target_link_libraries(probe PRIVATE fmt::fmt spdlog::spdlog nlohmann_json::nlohmann_json
+    Catch2::Catch2WithMain yaml-cpp::yaml-cpp)
+add_test(NAME probe COMMAND probe)
