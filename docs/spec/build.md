@@ -2,7 +2,7 @@
 
 ## Inputs and outputs
 
-`depbolt build` uses [project discovery](manifest.md#project-discovery). The root must declare a C++20 executable. Build configuration comes from the manifest and source conventions. An existing root `CMakeLists.txt` remains independent and untouched.
+`depbolt build` uses [project discovery](manifest.md#project-discovery). This section covers C++20 executables. See [library projects](library-projects.md) for library roots. Build configuration comes from the manifest and source conventions. An existing root `CMakeLists.txt` remains independent and untouched.
 
 | Input | Requirements |
 |---|---|

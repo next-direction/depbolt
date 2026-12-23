@@ -93,6 +93,10 @@ jobs:
         timeout-minutes: 5
         run: PATH=/usr/bin:$PATH python3 docs/examples/registry-sandbox.py
 
+      - name: Verify generated library releases and isolated library tests
+        timeout-minutes: 5
+        run: PATH=/usr/bin:$PATH python3 docs/examples/registry-libraries.py
+
       - name: Run real-package network smoke test
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.online_smoke }}
         run: bash tests/fixtures/real-packages.sh

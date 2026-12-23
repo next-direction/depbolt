@@ -204,8 +204,15 @@ fn run_cli() -> Result<(), CliError> {
         }
 
         let build_project = |root: &std::path::Path| {
-            build::build_project_locked(root, cache_root.as_deref(), permission, profile, compiler)
-                .map_err(CliError::Build)
+            build::build_project_locked(
+                root,
+                cache_root.as_deref(),
+                permission,
+                profile,
+                compiler,
+                run_application,
+            )
+            .map_err(CliError::Build)
         };
 
         if run_application {

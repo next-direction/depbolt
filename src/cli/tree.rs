@@ -39,6 +39,10 @@ pub(super) fn run() -> io::Result<()> {
             }
         }
 
+        if depth == 1 && manifest.dev_dependencies.contains_key(name) {
+            write!(output, " [dev]")?;
+        }
+
         if !seen.insert(name) {
             writeln!(output, " (*)")?;
             continue;

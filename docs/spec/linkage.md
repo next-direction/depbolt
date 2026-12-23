@@ -3,7 +3,7 @@
 Schema 1 manifests and local indexes describe library variants. Lockfile schema 5 introduced explicit shared requests.
 
 - Path, Git and registry dependency tables, including index dependencies, accept `linkage = "static"` (default) or `"shared"`. Shorthand is static.
-- For `kind = "cmake-library"`, `build.linkage` or `adapters.<name>.linkage` lists supported variants as a nonempty array of unique strings, default `["static"]`. Header-only packages require no linkage and reject shared requests.
+- For `library` and `cmake-library`, `build.linkage` (or `adapters.<name>.linkage` for CMake adapters) lists supported variants as a nonempty array of unique strings, default `["static"]`. Header-only packages require no linkage and reject shared requests.
 - All active consumers must agree. The index supplies requirements and the selected package manifest or adapter confirms support. Conflicts or missing support fail before writing the lock.
 - Direct and transitive consumer `requests` record `linkage = "shared"`. Absence means static, including in older locks. Changes require an update. Locked builds recheck requests and support.
 - Set `BUILD_SHARED_LIBS` per package and enable position-independent code for mixed builds. Require imported `STATIC_LIBRARY` or `SHARED_LIBRARY` as selected. Shared targets must export an installed library in their own prefix with a usable SONAME.

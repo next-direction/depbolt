@@ -8,15 +8,15 @@ Publishers also need OpenSSH client tools and an agent for [signing](../dependen
 
 ## Get depbolt
 
-The [1.0.0-beta.1 release](https://github.com/next-direction/depbolt/releases/tag/v1.0.0-beta.1) ships as source code. Choose one of the two options below. Both give you the same version.
+The [1.0.0-beta.2 release](https://github.com/next-direction/depbolt/releases/tag/v1.0.0-beta.2) ships as source code. Choose one of the two options below. Both give you the same version.
 
 ### Download the source archive
 
-Save the [source archive (.tar.gz)](https://github.com/next-direction/depbolt/archive/refs/tags/v1.0.0-beta.1.tar.gz) and open a terminal in your download directory. Extract it and enter the source directory.
+Save the [source archive (.tar.gz)](https://github.com/next-direction/depbolt/archive/refs/tags/v1.0.0-beta.2.tar.gz) and open a terminal in your download directory. Extract it and enter the source directory.
 
 ```sh
-tar -xzf depbolt-1.0.0-beta.1.tar.gz
-cd depbolt-1.0.0-beta.1
+tar -xzf depbolt-1.0.0-beta.2.tar.gz
+cd depbolt-1.0.0-beta.2
 ```
 
 ### Clone the release with Git
@@ -24,7 +24,7 @@ cd depbolt-1.0.0-beta.1
 To use the [GitHub repository](https://github.com/next-direction/depbolt), run the following in a directory where you want to keep the source. Git needs SHA-256 repository support. The detached HEAD message is expected when checking out a release tag.
 
 ```sh
-git clone --branch v1.0.0-beta.1 --depth 1 https://github.com/next-direction/depbolt.git
+git clone --branch v1.0.0-beta.2 --depth 1 https://github.com/next-direction/depbolt.git
 cd depbolt
 ```
 
@@ -37,7 +37,7 @@ cargo install --locked --path .
 depbolt --version
 ```
 
-For this checkout, expect `depbolt 1.0.0-beta.1`. If you see another version, run `command -v depbolt` to check which executable your shell found.
+For this checkout, expect `depbolt 1.0.0-beta.2`. If you see another version, run `command -v depbolt` to check which executable your shell found.
 
 Cargo installs the executable in its binary directory, usually `$HOME/.cargo/bin`. Add that directory to `PATH` if the shell cannot find depbolt. Cargo needs network access to fetch missing Rust dependencies. With a populated Cargo cache, add `--offline` to the installation command.
 

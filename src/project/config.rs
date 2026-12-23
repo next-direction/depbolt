@@ -10,7 +10,7 @@ use crate::registry::{self, PackageId, Release};
 use crate::resolver::{self, ResolutionError};
 use crate::toml_fields::{self, FieldError};
 
-use super::manifest::{self, Dependency};
+use super::manifest::{self, Dependency, features};
 use super::{Project, overrides};
 
 impl Project {
@@ -52,37 +52,44 @@ impl Project {
 
         let config = self.root.join(".depbolt/config.toml");
         let settings = read_config(&config).map_err(ResolutionError::Metadata)?;
-        let registries = settings.registries;
-        let bindings = overrides::bind(&self.root, &registries, self.manifest.overrides.iter())
+        let registries = &settings.registries;
+        let bindings = overrides::bind(&self.root, registries, self.manifest.overrides.iter())
+            .map_err(ResolutionError::Metadata)?;
+        let mut preferences = resolver::solve::Preferences::default();
+        let mut selected = features::Requests::new();
+        let edges = super::workspace::registry_edges(self, &settings, &bindings)
             .map_err(ResolutionError::Metadata)?;
 
-        for (name, request) in &self.manifest.dependencies {
-            if let Dependency::Registry { registry, version } = request {
-                if settings.local.contains_key(name) {
-                    if registry != registry::DEFAULT_REGISTRY
-                        || bindings.iter().any(|b| b.rule.name == *name)
-                    {
-                        return Err(ResolutionError::Metadata(io::Error::other(format!(
-                            "conflicting source overrides for {name}"
-                        ))));
-                    }
+        for edge in edges {
+            let name = edge.name;
+            let location = overrides::location(&self.root, registries, &edge.registry, &name)
+                .map_err(|error| {
+                    ResolutionError::Metadata(io::Error::other(format!(
+                        "{}: {error}",
+                        config.display()
+                    )))
+                })?;
+            let origin = overrides::effective(&bindings, &name, &location);
 
-                    continue;
-                }
+            if let Some(previous) = direct.insert(name.clone(), location.clone())
+                && overrides::effective(&bindings, &name, &previous) != origin
+            {
+                return Err(ResolutionError::Conflict(format!(
+                    "conflicting registries for {name}"
+                )));
+            }
 
-                let location = overrides::location(&self.root, &registries, registry, name)
-                    .map_err(|error| {
-                        ResolutionError::Metadata(io::Error::other(format!(
-                            "{}: {error}",
-                            config.display()
-                        )))
-                    })?;
-                direct.insert(name.clone(), location);
-                requests.insert(name.clone(), version.clone());
+            features::merge(&mut selected, &name, edge.features)
+                .map_err(ResolutionError::Metadata)?;
+
+            if let Some(previous) = requests.insert(name.clone(), edge.version) {
+                preferences
+                    .additional
+                    .entry(name)
+                    .or_default()
+                    .push(previous);
             }
         }
-
-        let mut preferences = resolver::solve::Preferences::default();
 
         if let Some(target) = target {
             for (name, package) in target.lockfile.packages() {
@@ -101,7 +108,7 @@ impl Project {
                 root: &self.root,
                 direct: &direct,
                 bindings: &bindings,
-                registries: &registries,
+                registries,
                 remote: &|url, name| {
                     let mut index = remote(url, name)?;
                     settings.security.filter(url, &mut index);
@@ -109,7 +116,7 @@ impl Project {
                 },
             },
             &requests,
-            &self.manifest.features.requests,
+            &selected,
             preferences,
         )
     }
@@ -120,9 +127,30 @@ pub(crate) struct Settings {
     pub security: registry::age::Security,
     pub registries: BTreeMap<String, String>,
     pub local: BTreeMap<String, Dependency>,
+    pub members: BTreeMap<String, String>,
 }
 
 pub(crate) fn read_config(path: &Path) -> io::Result<Settings> {
+    let mut settings = read_file(path)?;
+    let project = path
+        .parent()
+        .and_then(Path::parent)
+        .expect("project config path");
+    settings.members = super::workspace::siblings(project)?;
+    settings
+        .members
+        .retain(|name, _| !settings.local.contains_key(name));
+
+    for (name, path) in &settings.members {
+        settings
+            .local
+            .insert(name.clone(), Dependency::Path(path.clone()));
+    }
+
+    Ok(settings)
+}
+
+fn read_file(path: &Path) -> io::Result<Settings> {
     let directory = path
         .parent()
         .expect("project config has a parent directory");

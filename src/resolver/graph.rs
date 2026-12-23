@@ -519,6 +519,19 @@ impl<'a> Resolver<'a> {
         self.check_root_name(name, &path)?;
         let parent_name = self.active.last().expect("there is an active parent");
         let parent = &self.packages[parent_name];
+
+        if let Some(pin) = self.packages.get(name).and_then(|p| p.registry.as_ref()) {
+            return sources::check_member_edge(
+                self.project,
+                parent_name,
+                &parent.source,
+                name,
+                request,
+                pin,
+            )
+            .map_err(|error| failure(&path, error));
+        }
+
         self.development.require(name, request);
         let selection = sources::child_selection(&self.project.root, &parent.source, name, request)
             .map_err(|error| failure(&path, error))?;
@@ -665,6 +678,7 @@ mod tests {
                     target: "app".into(),
                 },
                 dependencies: BTreeMap::new(),
+                dev_dependencies: BTreeMap::new(),
                 adapter_dependencies: BTreeMap::new(),
                 adapters: BTreeMap::new(),
             },

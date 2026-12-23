@@ -62,7 +62,7 @@ fn rejects_unsupported_projects_and_invalid_lockfiles_before_building() {
     .unwrap();
     let output = build(root.path());
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("executable root projects"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("expected an include directory"));
     assert!(!root.path().join(".depbolt").exists());
 }
 

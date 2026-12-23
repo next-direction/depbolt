@@ -30,15 +30,15 @@ pub(super) struct Directories<'a> {
 
 pub(super) fn build_packages(
     packages: &BTreeMap<String, PreparedPackage>,
-    adapters: &BTreeMap<String, BuildKind>,
+    manifest: &Manifest,
     toolchain: &Toolchain,
     directories: Directories<'_>,
     permission: PackageBuildPermission,
     profile: &Profile,
     identities: &mut Identities,
-) -> io::Result<BuildInputs> {
+) -> io::Result<(BuildInputs, Option<BuildInputs>)> {
     let isolation = directories.isolation;
-    let kinds = check_packages(packages, adapters, permission)?;
+    let kinds = check_packages(packages, &manifest.adapters, permission)?;
     let order = build_order(packages)?;
     let mut artifacts = Vec::new();
 
@@ -58,27 +58,18 @@ pub(super) fn build_packages(
                 Artifact::Headers(root.join(include_dir))
             }
 
-            BuildKind::CmakeInterface {
-                cmake_package,
-                target,
-                cmake_options,
-            }
-            | BuildKind::CmakeLibrary {
-                cmake_package,
-                target,
-                cmake_options,
-                ..
-            } => {
+            kind @ (BuildKind::CmakeInterface { .. }
+            | BuildKind::CmakeLibrary { .. }
+            | BuildKind::Library { .. }) => {
                 let inputs = inputs_for(isolation, &artifacts, &reachable(packages, name));
                 let directory = directories.workspace.join(&file_name);
-                let mut library = InstalledLibrary {
-                    interface: matches!(kinds[name], BuildKind::CmakeInterface { .. }),
-                    log: directories.logs.join(format!("{file_name}.log")),
-                    linkage: package.linkage,
-                    package: cmake_package.clone(),
-                    target: target.clone(),
-                    prefix: directory.join("install"),
-                };
+                let mut library = InstalledLibrary::new(
+                    name,
+                    kind,
+                    package.linkage,
+                    &directory,
+                    directories.logs,
+                );
                 let build = || {
                     eprintln!("Building dependency {name:?} from {}", package.source);
                     cmake::build_library(
@@ -87,7 +78,6 @@ pub(super) fn build_packages(
                         &directory,
                         &library,
                         &inputs,
-                        cmake_options,
                         profile,
                     )
                     .map_err(|error| io::Error::other(format!("dependency {name:?}: {error}")))
@@ -138,7 +128,26 @@ pub(super) fn build_packages(
     }
 
     let names = packages.keys().map(String::as_str).collect();
-    Ok(inputs_for(isolation, &artifacts, &names))
+    let all = inputs_for(isolation, &artifacts, &names);
+
+    if manifest
+        .dev_dependencies
+        .keys()
+        .all(|name| !packages.contains_key(name))
+    {
+        return Ok((all, None));
+    }
+
+    let mut production = BTreeSet::new();
+
+    for name in manifest.dependencies.keys() {
+        if !manifest.dev_dependencies.contains_key(name) {
+            production.insert(name.as_str());
+            production.extend(reachable(packages, name));
+        }
+    }
+
+    Ok((inputs_for(isolation, &artifacts, &production), Some(all)))
 }
 
 fn build_order(packages: &BTreeMap<String, PreparedPackage>) -> io::Result<Vec<&str>> {
@@ -263,26 +272,12 @@ fn check_packages<'a>(
                 }
             }
 
-            BuildKind::CmakeInterface {
-                cmake_package,
-                target,
-                ..
-            }
-            | BuildKind::CmakeLibrary {
-                cmake_package,
-                target,
-                ..
-            } => {
-                if permission != PackageBuildPermission::Allow {
-                    return Err(error("CMake package builds require --allow-package-builds"));
-                }
-
-                let path = package.directory.join("CMakeLists.txt");
-
-                if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
-                    return Err(error("expected a regular CMakeLists.txt"));
-                }
-
+            kind @ (BuildKind::CmakeInterface { .. }
+            | BuildKind::CmakeLibrary { .. }
+            | BuildKind::Library { .. }) => {
+                cmake::check_library(&package.directory, kind, permission, false)
+                    .map_err(|problem| error(&problem.to_string()))?;
+                let (cmake_package, target) = cmake::library_names(name, kind);
                 if !cmake_packages.insert(cmake_package.clone()) {
                     return Err(error(&format!("duplicate CMake package {cmake_package:?}")));
                 }
@@ -293,7 +288,9 @@ fn check_packages<'a>(
             }
 
             BuildKind::Executable { .. } => {
-                return Err(error("expected a header-only or cmake-library package"));
+                return Err(error(
+                    "expected a header-only, library or cmake-library package",
+                ));
             }
         }
 

@@ -22,7 +22,7 @@ Run `depbolt --help` for the full syntax and [compiled default registry](../gett
 | `publish --username <user> [--signing-key <hex>] [--password-stdin] [--registry <url>]` | Validate, sign and upload the current library to Zot. |
 | `fetch [--offline]` | Obtain and verify [locked sources](../dependencies/registries.md#fetch-locked-sources) for one project. |
 | `tree` | Display the [locked graph](../dependencies/lockfiles.md#inspect-the-graph). |
-| `build` | Compile the application. |
+| `build` | Build an application or [library](manifest.md#build-and-test-a-library). |
 | `run -- <arguments>` | Build and pass arguments to the executable. Use `run` alone for no arguments. |
 | `test` | Build and run CTest. |
 | `install --prefix ./dist` | Install the executable and required shared libraries. |

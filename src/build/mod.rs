@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use crate::project::lockfile::Lockfile;
 use crate::project::manifest::BuildKind;
 use crate::project::profile::Profile;
-use crate::project::{self, LockedSourceAccess, Project};
+use crate::project::{self, Project};
+use crate::sources::locked::{self, Scope};
 
 use self::sandbox::Isolation;
 use self::toolchain::{Compiler, Toolchain};
@@ -30,12 +31,12 @@ pub enum PackageBuildPermission {
     Allow,
 }
 
-/// Builds an executable with header-only and compiled CMake dependencies in the managed Debug build directory.
+/// Builds a project in the managed Debug profile.
 ///
 /// Dependencies require a cache root and are accessed offline. CMake libraries require
 /// explicit permission to execute their configure, build and install scripts.
-/// Returns the absolute executable path. Errors include invalid project metadata,
-/// filesystem conflicts, unsupported toolchains and failed CMake processes.
+/// Returns the executable, library prefix or public header directory.
+/// Errors include invalid project metadata, filesystem conflicts, unsupported toolchains and failed CMake processes.
 /// A Zot dependency requires Bubblewrap for the whole graph. The returned
 /// application runs with the caller's permissions when executed separately.
 /// The project manifest, lockfile and native CMake configuration are preserved.
@@ -44,8 +45,8 @@ pub fn build_project(
     cache_root: Option<&Path>,
     permission: PackageBuildPermission,
 ) -> io::Result<PathBuf> {
-    build_project_locked(start, cache_root, permission, "debug", Compiler::Gcc)
-        .map(|(executable, _lock)| executable)
+    build_project_locked(start, cache_root, permission, "debug", Compiler::Gcc, false)
+        .map(|(artifact, _lock)| artifact)
 }
 
 /// Builds and executes the managed CTest suite under the project lock.
@@ -80,6 +81,7 @@ pub(crate) fn test_project_with_profile(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BuildPurpose {
+    Build,
     Application,
     Test,
 }
@@ -97,6 +99,7 @@ pub(crate) fn build_project_locked(
     permission: PackageBuildPermission,
     profile: &str,
     compiler: Compiler,
+    run: bool,
 ) -> io::Result<(PathBuf, File)> {
     build_project_for(
         start,
@@ -104,13 +107,17 @@ pub(crate) fn build_project_locked(
         permission,
         profile,
         compiler,
-        BuildPurpose::Application,
+        if run {
+            BuildPurpose::Application
+        } else {
+            BuildPurpose::Build
+        },
     )
-    .map(|built| (built.executable, built.lock))
+    .map(|built| (built.artifact, built.lock))
 }
 
-struct BuiltApplication {
-    executable: PathBuf,
+struct BuiltProject {
+    artifact: PathBuf,
     libraries: Vec<PathBuf>,
     lock: File,
 }
@@ -122,14 +129,28 @@ fn build_project_for(
     name: &str,
     compiler: Compiler,
     purpose: BuildPurpose,
-) -> io::Result<BuiltApplication> {
+) -> io::Result<BuiltProject> {
     let (project, lock) = lock_project(start)?;
 
-    let BuildKind::Executable { target } = &project.manifest.build else {
+    let kind = &project.manifest.build;
+
+    if !matches!(kind, BuildKind::Executable { .. }) && purpose == BuildPurpose::Application {
         return Err(io::Error::other(
-            "build currently supports executable root projects",
+            "run and install require an executable project",
         ));
-    };
+    }
+
+    match kind {
+        BuildKind::HeaderOnly { include_dir } => {
+            if !project.root.join(include_dir).is_dir() {
+                return Err(io::Error::other(format!(
+                    "{include_dir}: expected an include directory"
+                )));
+            }
+        }
+        BuildKind::Executable { .. } => {}
+        _ => cmake::check_library(&project.root, kind, permission, true)?,
+    }
 
     if let Some(lockfile) = Lockfile::read(&project.root).map_err(io::Error::other)? {
         lockfile
@@ -151,7 +172,9 @@ fn build_project_for(
 
     let source = project.root.join("src");
 
-    if !fs::symlink_metadata(&source).is_ok_and(|metadata| metadata.is_dir()) {
+    if matches!(kind, BuildKind::Executable { .. })
+        && !fs::symlink_metadata(&source).is_ok_and(|metadata| metadata.is_dir())
+    {
         return Err(io::Error::other(format!(
             "{}: expected a source directory",
             source.display()
@@ -215,7 +238,15 @@ fn build_project_for(
         ensure_directory(directory)?;
     }
 
-    let mut prepared = if project.manifest.dependencies.is_empty() {
+    let scope = if purpose == BuildPurpose::Test {
+        Scope::All
+    } else {
+        Scope::Production
+    };
+    let mut prepared = if project.manifest.dependencies.is_empty()
+        || (scope == Scope::Production
+            && project.manifest.dependencies.len() == project.manifest.dev_dependencies.len())
+    {
         None
     } else {
         let cache_root = cache_root.ok_or_else(|| {
@@ -224,12 +255,9 @@ fn build_project_for(
 
         let source_workspace = profile.join("sources");
         ensure_directory(&source_workspace)?;
-        Some(sources::prepare_locked_sources(
-            &project.root,
-            cache_root,
-            &source_workspace,
-            LockedSourceAccess::Offline,
-        )?)
+        let locked =
+            locked::build_sources(&project.root, cache_root, scope).map_err(io::Error::other)?;
+        Some(sources::prepare(locked, &source_workspace)?)
     };
 
     let isolation = if prepared
@@ -267,7 +295,7 @@ fn build_project_for(
         })?;
 
     let mut identities = identity::Identities::new(&toolchain, name, &selected, isolation);
-    let inputs = if let Some(prepared) = &mut prepared {
+    let (inputs, test_inputs) = if let Some(prepared) = &mut prepared {
         prepared.apply_adapters(&project.manifest)?;
         let inputs = profile.join("inputs");
         ensure_directory(&inputs)?;
@@ -276,7 +304,7 @@ fn build_project_for(
         ensure_directory(&comparisons)?;
         dependencies::build_packages(
             prepared.packages(),
-            &project.manifest.adapters,
+            &project.manifest,
             &toolchain,
             dependencies::Directories {
                 isolation,
@@ -291,7 +319,27 @@ fn build_project_for(
             &mut identities,
         )?
     } else {
-        cmake::BuildInputs::default()
+        Default::default()
+    };
+
+    let BuildKind::Executable { target } = kind else {
+        let artifact = cmake::build_root_library(
+            &project,
+            &toolchain,
+            &profile,
+            library_workspace.path(),
+            inputs,
+            test_inputs,
+            BuildOptions {
+                profile: &selected,
+                purpose,
+            },
+        )?;
+        return Ok(BuiltProject {
+            artifact,
+            libraries: Vec::new(),
+            lock,
+        });
     };
 
     let id = identities.application(&project)?;
@@ -328,8 +376,8 @@ fn build_project_for(
     };
 
     identities.report(&project.manifest.name, &id);
-    Ok(BuiltApplication {
-        executable,
+    Ok(BuiltProject {
+        artifact: executable,
         libraries,
         lock,
     })

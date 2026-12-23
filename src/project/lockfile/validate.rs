@@ -108,6 +108,10 @@ pub(super) fn validate_graph(
                     }
                 }
                 (None, None) => {}
+                (None, Some(_))
+                    if name.contains('/')
+                        && matches!(package.source, PackageSource::Path(_))
+                        && matches!(child_package.source, PackageSource::Zot { .. }) => {}
                 _ => {
                     return Err(FieldError::new(
                         field,
@@ -277,10 +281,10 @@ impl super::Lockfile {
             problem: super::error::LockfileProblem::Read(problem),
         };
         let settings = crate::project::config::read_config(&path).map_err(failure)?;
-        let config = settings.registries;
+        let config = &settings.registries;
         let root = root.canonicalize().map_err(failure)?;
 
-        let bindings = overrides::bind(&root, &config, self.overrides.iter().map(|b| &b.rule))
+        let bindings = overrides::bind(&root, config, self.overrides.iter().map(|b| &b.rule))
             .map_err(failure)?;
 
         if bindings != self.overrides {
@@ -290,9 +294,14 @@ impl super::Lockfile {
         }
 
         for (name, package) in &self.packages {
-            if name.contains('/')
-                && (package.registry.is_none() || settings.local.contains_key(name))
-            {
+            let explicit =
+                settings.local.contains_key(name) && !settings.members.contains_key(name);
+            let sibling = self.dependencies.get(name).is_some_and(|direct| {
+                matches!(&direct.request, Dependency::Registry { registry, .. }
+                    if settings.uses_member(name, registry, &bindings))
+            });
+
+            if name.contains('/') && (package.registry.is_none() || explicit || sibling) {
                 let expected = settings
                     .local
                     .get(name)
@@ -325,7 +334,7 @@ impl super::Lockfile {
                 continue;
             };
 
-            let source = overrides::location(&root, &config, registry, name).map_err(failure)?;
+            let source = overrides::location(&root, config, registry, name).map_err(failure)?;
             let index = overrides::effective(&bindings, name, &source);
             let Some(pin) = &self.packages[name].registry else {
                 continue;

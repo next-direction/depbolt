@@ -40,6 +40,7 @@ impl Fingerprint {
 
         match kind {
             BuildKind::Executable { target } => self.field("executable", target),
+            BuildKind::Library { .. } => self.field("generated-library", "1"),
             BuildKind::HeaderOnly { include_dir } => self.field("headers", include_dir),
             BuildKind::CmakeInterface {
                 cmake_package,

@@ -36,6 +36,7 @@ impl Manifest {
                 "distribution",
                 "build",
                 "dependencies",
+                "dev-dependencies",
                 "adapters",
                 "features",
                 "profile",
@@ -141,10 +142,58 @@ impl Manifest {
         let overrides = super::super::overrides::parse(&table)?;
         let mut adapter_dependencies = BTreeMap::new();
         let adapters = parse_adapters(&table, &mut adapter_dependencies)?;
+        let mut dev_dependencies = BTreeMap::new();
+
+        if let Some(value) = table.get("dev-dependencies") {
+            if matches!(build, BuildKind::Executable { .. }) {
+                return Err(invalid("dev-dependencies", "requires a library project"));
+            }
+
+            let entries = value
+                .as_table()
+                .ok_or_else(|| invalid("dev-dependencies", "expected a table"))?;
+
+            for (name, value) in entries {
+                let request = parse_dependency("dev-dependencies", name, value)?;
+
+                if value
+                    .get("registry")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.starts_with("https://"))
+                {
+                    return Err(invalid(
+                        format!("dev-dependencies.{name}.registry"),
+                        "use a registry alias for test dependencies",
+                    ));
+                }
+
+                if adapters.contains_key(name) {
+                    return Err(invalid(
+                        format!("dev-dependencies.{name}"),
+                        "test dependencies cannot use adapters",
+                    ));
+                }
+
+                dev_dependencies.insert(name.clone(), request);
+            }
+        }
+
         let (sources, features, dependencies) =
             super::targets::select(table, "", Some(&build), |mut variant, sources| {
                 let features = super::features::Spec::parse(&mut variant, "", Some(&build))?;
-                Ok::<_, ManifestProblem>((sources, features, parse_dependencies(&variant)?))
+                let dependencies = parse_dependencies(&variant)?;
+
+                if let Some(name) = dev_dependencies
+                    .keys()
+                    .find(|name| dependencies.contains_key(*name))
+                {
+                    return Err(invalid(
+                        format!("dev-dependencies.{name}"),
+                        "already a normal dependency",
+                    ));
+                }
+
+                Ok::<_, ManifestProblem>((sources, features, dependencies))
             })?;
 
         Ok(Self {
@@ -156,6 +205,7 @@ impl Manifest {
             version,
             build,
             dependencies,
+            dev_dependencies,
             adapter_dependencies,
             adapters,
         })
@@ -227,19 +277,23 @@ fn parse_build(table: &Table, prefix: &str) -> Result<BuildKind, ManifestProblem
             })
         }
 
-        "cmake-library" => {
-            toml_fields::check_keys(
-                table,
-                prefix,
-                &[
-                    "kind",
-                    "cpp-standard",
-                    "linkage",
-                    "cmake-package",
-                    "target",
-                    "cmake-options",
-                ],
-            )?;
+        "library" | "cmake-library" => {
+            if kind == "library" {
+                toml_fields::check_keys(table, prefix, &["kind", "cpp-standard", "linkage"])?;
+            } else {
+                toml_fields::check_keys(
+                    table,
+                    prefix,
+                    &[
+                        "kind",
+                        "cpp-standard",
+                        "linkage",
+                        "cmake-package",
+                        "target",
+                        "cmake-options",
+                    ],
+                )?;
+            }
             let mut linkage = Vec::new();
 
             if let Some(value) = table.get("linkage") {
@@ -261,6 +315,10 @@ fn parse_build(table: &Table, prefix: &str) -> Result<BuildKind, ManifestProblem
                 linkage.push(super::Linkage::Static);
             }
 
+            if kind == "library" {
+                return Ok(BuildKind::Library { linkage });
+            }
+
             Ok(BuildKind::CmakeLibrary {
                 linkage,
                 cmake_package: build_name(table, prefix, "cmake-package", false)?,
@@ -271,7 +329,7 @@ fn parse_build(table: &Table, prefix: &str) -> Result<BuildKind, ManifestProblem
 
         _ => Err(invalid(
             format!("{prefix}kind"),
-            "expected executable, header-only, or cmake-library",
+            "expected executable, header-only, library or cmake-library",
         )),
     }
 }
@@ -357,7 +415,10 @@ fn parse_adapters(
 
         let build = parse_build(&recipe, &prefix)?;
 
-        if matches!(build, BuildKind::Executable { .. }) {
+        if matches!(
+            build,
+            BuildKind::Executable { .. } | BuildKind::Library { .. }
+        ) {
             return Err(invalid(
                 format!("{field}.kind"),
                 "expected header-only, cmake-interface or cmake-library",
@@ -423,7 +484,7 @@ fn parse_dependencies(table: &Table) -> Result<BTreeMap<String, Dependency>, Man
     dependencies
         .iter()
         .map(|(name, value)| {
-            let dependency = parse_dependency(name, value)?;
+            let dependency = parse_dependency("dependencies", name, value)?;
 
             if let Dependency::Registry { registry, .. } = &dependency
                 && registry.starts_with("https://")
@@ -441,8 +502,12 @@ fn parse_dependencies(table: &Table) -> Result<BTreeMap<String, Dependency>, Man
         .collect()
 }
 
-fn parse_dependency(name: &str, value: &Value) -> Result<Dependency, ManifestProblem> {
-    let field = format!("dependencies.{name}");
+fn parse_dependency(
+    section: &str,
+    name: &str,
+    value: &Value,
+) -> Result<Dependency, ManifestProblem> {
+    let field = format!("{section}.{name}");
 
     if name.contains('/') {
         name.parse::<crate::registry::QualifiedPackageName>()

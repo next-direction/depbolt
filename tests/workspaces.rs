@@ -245,3 +245,254 @@ fn workspace_and_local_profiles_work_directly_and_together() {
     invoke(&copy, &["run", "--profile", "local"], 0);
     assert!(invoke(&copy, &["build", "--profile", "shared"], 1).contains("unknown profile"));
 }
+
+#[test]
+#[ignore = "requires the Linux C++ toolchain"]
+fn libraries_build_test_package_and_link_without_a_consumer_project_per_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let core = root.join("packages/core");
+    let headers = root.join("headers");
+
+    for path in ["src", "tests", "include"] {
+        fs::create_dir_all(core.join(path)).unwrap();
+    }
+
+    fs::create_dir_all(headers.join("include")).unwrap();
+    fs::create_dir_all(headers.join("tests")).unwrap();
+    fs::write(
+        headers.join("depbolt.toml"),
+        r#"schema-version = 1
+[package]
+name = "headers"
+version = "1.0.0"
+[build]
+kind = "header-only"
+cpp-standard = 20
+include-dir = "include"
+"#,
+    )
+    .unwrap();
+    fs::write(
+        headers.join("include/value.hpp"),
+        "constexpr int value = 42;\n",
+    )
+    .unwrap();
+    fs::write(
+        headers.join("tests/value.cpp"),
+        "#include <value.hpp>\nint main() {\n\n    return value != 42;\n}\n",
+    )
+    .unwrap();
+    let manifest = r#"schema-version = 1
+[package]
+name = "demo/core"
+version = "1.0.0"
+license = "MIT"
+description = "Core library"
+[build]
+kind = "library"
+cpp-standard = 20
+linkage = ["shared", "static"]
+[distribution]
+include = ["src/", "include/"]
+"#;
+    fs::write(core.join("depbolt.toml"), manifest).unwrap();
+    fs::write(core.join("include/core.hpp"), "int answer();\n").unwrap();
+    fs::write(
+        core.join("src/core.cpp"),
+        "#include <core.hpp>\nint answer() {\n\n    return 42;\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        core.join("CMakeLists.txt"),
+        "message(FATAL_ERROR \"not used\")",
+    )
+    .unwrap();
+    let test = "#include <core.hpp>\nint main() {\n\n    return answer() != 42;\n}\n";
+    assert!(invoke(&core, &["test"], 1).contains("tests/*.cpp"));
+    fs::write(core.join("tests/check.cpp"), test).unwrap();
+    assert!(invoke(&core, &["package"], 0).contains("src/core.cpp"));
+    assert!(invoke(&core, &["run"], 1).contains("executable"));
+    assert!(invoke(&core, &["install", "--prefix", "dist"], 1).contains("executable"));
+    invoke(root, &["new", "client"], 0);
+    let client = root.join("client");
+    let app = client.join("depbolt.toml");
+    fs::write(
+        &app,
+        fs::read_to_string(&app).unwrap() + "\n[dependencies]\n\"demo/core\" = \"^1.0.0\"\n",
+    )
+    .unwrap();
+    fs::create_dir(client.join(".depbolt")).unwrap();
+    fs::write(
+        client.join(".depbolt/config.toml"),
+        "[overrides.\"demo/core\"]\npath = '../packages/core'\n",
+    )
+    .unwrap();
+    fs::write(client.join("src/main.cpp"), test).unwrap();
+    fs::write(
+        root.join(FILE),
+        "members = ['headers', 'packages/core', 'client']",
+    )
+    .unwrap();
+    invoke(root, &["update"], 0);
+    let lock = fs::read(client.join("depbolt.lock")).unwrap();
+    assert!(invoke(&client, &["build"], 1).contains("--allow-package-builds"));
+    invoke(root, &["build", "--allow-package-builds"], 0);
+    assert!(
+        core.join(".depbolt/build/debug/library/lib/libdepbolt_demo_core.so")
+            .is_file()
+    );
+    let report = invoke(
+        root,
+        &["test", "--offline", "--locked", "--allow-package-builds"],
+        0,
+    );
+    for case in ["value.cpp", "check.cpp", "app_starts"] {
+        assert!(report.contains(case), "{report}");
+    }
+
+    assert_eq!(lock, fs::read(client.join("depbolt.lock")).unwrap());
+    fs::write(
+        core.join("tests/broken.cpp"),
+        "int main() {\n\n    return 1;\n}\n",
+    )
+    .unwrap();
+    let failure = Command::new(env!("CARGO_BIN_EXE_depbolt"))
+        .current_dir(root)
+        .args(["test", "--allow-package-builds"])
+        .output()
+        .unwrap();
+    assert_eq!(failure.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&failure.stdout);
+    assert!(
+        stdout.contains("broken.cpp") && !stdout.contains("==> client"),
+        "{stdout}"
+    );
+}
+
+fn library(root: &Path, name: &str, requirements: &str) {
+    let dir = root.join(name);
+    fs::create_dir_all(dir.join("include")).unwrap();
+    fs::write(
+        dir.join("include").join(format!("{name}.hpp")),
+        "#pragma once\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("depbolt.toml"),
+        format!(
+            r#"schema-version = 1
+[package]
+name = "demo/{name}"
+version = "1.0.0"
+license = "MIT"
+description = "Example"
+[build]
+kind = "header-only"
+include-dir = "include"
+cpp-standard = 20
+[distribution]
+include = ["include/"]
+{requirements}
+"#
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn local_members_obey_ranges_and_exclude_nested_dev_edges() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let ws = "members=['api','core','helper','runner']\nprefer-local=true\n";
+    fs::write(root.join(FILE), ws).unwrap();
+    library(root, "helper", "");
+    library(root, "runner", "");
+    library(
+        root,
+        "core",
+        "[dependencies]\n'demo/helper'='^1.0.0'\n[dev-dependencies]\n'demo/runner'='1.0.0'",
+    );
+    library(root, "api", "[dependencies]\n'demo/core'='^1.0.0'");
+    invoke(root, &["update", "--offline"], 0);
+    let api = root.join("api");
+    let lock = api.join("depbolt.lock");
+    let original = fs::read_to_string(&lock).unwrap();
+    assert!(original.contains("../helper") && !original.contains("runner"));
+    assert!(
+        fs::read_to_string(root.join("core/depbolt.lock"))
+            .unwrap()
+            .contains("../runner")
+    );
+    assert!(
+        invoke(&root.join("core"), &["tree"], 0).contains("demo/runner (path ../runner) [dev]")
+    );
+    invoke(&api, &["fetch", "--offline"], 0);
+    fs::write(root.join(FILE), ws.replace("true", "false")).unwrap();
+    assert!(invoke(&api, &["fetch", "--offline"], 1).contains("run update"));
+    fs::write(root.join(FILE), ws).unwrap();
+    library(root, "core", "[dependencies]\n'demo/helper'='^2.0.0'");
+    for args in [["update", "--offline"], ["fetch", "--offline"]] {
+        assert!(invoke(&api, &args, 1).contains("does not match version"));
+    }
+    assert_eq!(original, fs::read_to_string(lock).unwrap());
+    library(root, "core", "[dependencies]\n'demo/api'='1.0.0'");
+    assert!(invoke(&api, &["update", "--offline"], 1).contains("reserved root"));
+    library(
+        root,
+        "core",
+        "[dependencies]\n'demo/helper'='1.0.0'\n[dev-dependencies]\n'demo/helper'='1.0.0'",
+    );
+    assert!(invoke(root, &["update"], 1).contains("already a normal dependency"));
+    fs::copy(api.join("depbolt.toml"), root.join("core/depbolt.toml")).unwrap();
+    assert!(invoke(root, &["update"], 1).contains("duplicate workspace package"));
+}
+
+#[test]
+#[ignore = "requires the Linux C++ toolchain"]
+fn test_dependencies_are_absent_from_build_and_archive() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join(FILE),
+        "members=['api','runner']\nprefer-local=true",
+    )
+    .unwrap();
+    library(root, "api", "[dev-dependencies]\n'demo/runner'='1.0.0'");
+    library(root, "runner", "");
+    let api = root.join("api");
+    fs::create_dir(api.join("src")).unwrap();
+    fs::create_dir(api.join("tests")).unwrap();
+    let manifest = api.join("depbolt.toml");
+    let contents = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("header-only", "library")
+        .replace("include-dir = \"include\"", "")
+        .replace("[\"include/\"]", "[\"include/\",\"src/\"]");
+    fs::write(&manifest, contents).unwrap();
+    fs::write(api.join("src/api.cpp"),"#if __has_include(<runner.hpp>)\n#error test header leaked\n#endif\nint answer() {\n\n    return 42;\n}\n").unwrap();
+    fs::write(
+        api.join("tests/check.cpp"),
+        "#include <runner.hpp>\nint answer();\nint main() {\n\n    return answer() != 42;\n}\n",
+    )
+    .unwrap();
+    invoke(&api, &["update", "--offline"], 0);
+    invoke(&api, &["test"], 0);
+    fs::rename(root.join("runner/include"), root.join("runner/hidden")).unwrap();
+    invoke(&api, &["build"], 0);
+    invoke(&api, &["test"], 1);
+    invoke(&api, &["package"], 0);
+    let bytes = fs::read(api.join(".depbolt/packages/demo/api-1.0.0.tar.gz")).unwrap();
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes.as_slice()));
+    let mut text = String::new();
+    archive
+        .entries()
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| entry.path().unwrap() == Path::new("depbolt.toml"))
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    assert!(!text.contains("dev-dependencies") && !text.contains("runner"));
+}

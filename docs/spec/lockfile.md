@@ -4,6 +4,10 @@ Use a regular TOML file beside [depbolt.toml](manifest.md). Reject directories, 
 
 ## Direct requirements
 
+Lock the union of normal and [test dependencies](library-projects.md#test-dependencies)
+for the root. Read scope from the manifest. Mark direct test edges with
+`[dev]` in tree output. Fetch verifies both sets.
+
 Require integer `schema-version` and a `dependencies` table keyed by valid package names, possibly empty. Qualified Zot names start at schema 7. Reject missing required fields, duplicate keys, unknown fields and incorrect types.
 
 - Git entries contain original string `git`, exactly one [reference string](manifest.md#direct-git-dependencies) and full `resolved-commit` of 40 or 64 ASCII hex digits. A requested commit must equal the resolved ID ignoring case. Absolute local paths and `file://` are forbidden.
@@ -90,7 +94,10 @@ Qualified packages or overrides require at least schema 7. Quote qualified TOML 
 
 ## Schema 8 for development sources
 
-A qualified local development replacement retains the direct version requirement. Replace the registry pin with path or Git fields, resolved commit for Git and a sorted child list that may include qualified names. Check every replacement against root configuration before fetching. Validate source manifest versions against all active requirements during resolution and locked access. Changes to replacement settings require `update`. Path edits remain live.
+A qualified local development replacement retains the direct version requirement. Replace the registry pin with path or Git fields, resolved commit for Git and a sorted child list that may include qualified names. Check every replacement against root configuration before fetching. Validate source manifest versions against all active requirements during resolution and locked access. Changes to replacement settings require `update`. Path edits remain live. [Local workspace members](workspaces.md#local-members)
+also use this schema. A qualified member path may depend on Zot pins.
+Validate their origin and version against the live parent requirement
+and root settings when traversing the edge.
 
 ## Verification
 

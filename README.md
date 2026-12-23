@@ -1,7 +1,7 @@
 # depbolt
 
 > [!WARNING]
-> **depbolt 1.0.0-beta.1 is experimental. Use at your own risk.**
+> **depbolt 1.0.0-beta.2 is experimental. Use at your own risk.**
 > Commands and file formats may change. We discourage production use.
 > [Read about current limitations and safe usage](docs/book/getting-started/experimental.md).
 
@@ -40,7 +40,7 @@ Use `depbolt init` in an existing project. Edit `depbolt.toml` to declare depend
 - [Browse signed source packages](docs/book/dependencies/registries.md) or use [Git](docs/book/dependencies/git.md) and [local directories](docs/book/dependencies/local.md).
 - Integrate header-only libraries and [static or shared libraries](docs/book/building-projects/linkage.md). Use a [package adapter](docs/book/advanced-usage/package-adapters.md) for a project without a depbolt manifest.
 - Select [features](docs/book/advanced-usage/features.md), reuse [cached artifacts](docs/book/advanced-usage/caching.md) and build offline once all required sources are available.
-- Manage independent projects in a [workspace](docs/book/advanced-usage/workspaces.md).
+- [Build and test a library](docs/book/reference/manifest.md#build-and-test-a-library) and use it locally in a [workspace](docs/book/advanced-usage/workspaces.md#use-local-members) before publishing.
 
 Review third-party build scripts before enabling `--allow-package-builds`. See the [trust model](docs/book/dependencies/trust.md) for the scope of signature verification and build isolation.
 

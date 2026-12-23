@@ -27,6 +27,7 @@ fn invalid(message: impl std::fmt::Display) -> io::Error {
 }
 
 struct Definition {
+    release_manifest: Option<String>,
     config: Vec<u8>,
     event: Event,
     include: Vec<String>,
@@ -91,7 +92,14 @@ impl Definition {
 
         let config = serde_json::to_vec(&config).map_err(invalid)?;
         let event = event::read(&name, &config)?;
+        let mut table = table;
+        let release_manifest = table
+            .remove("dev-dependencies")
+            .map(|_| toml::to_string(&table))
+            .transpose()
+            .map_err(invalid)?;
         Ok(Self {
+            release_manifest,
             config,
             event,
             include,
@@ -132,6 +140,16 @@ impl Definition {
         }
 
         match &self.build {
+            BuildKind::Library { .. }
+                if !files
+                    .keys()
+                    .any(|f| f.starts_with("src/") && f.ends_with(".cpp"))
+                    || !files.keys().any(|f| f.starts_with("include/")) =>
+            {
+                return Err(invalid(
+                    "library requires public files in include/ and .cpp sources in src/",
+                ));
+            }
             BuildKind::CmakeLibrary { .. } if !files.contains_key("CMakeLists.txt") => {
                 return Err(invalid("missing CMakeLists.txt"));
             }
@@ -226,7 +244,10 @@ pub fn extract(bytes: &[u8], digest: &str, expected: &Event) -> io::Result<TempD
     let files = archive::unpack(bytes, directory.path())?;
     let definition = Definition::read(directory.path())?;
 
-    if definition.event != *expected || definition.files(directory.path())? != files {
+    if definition.release_manifest.is_some()
+        || definition.event != *expected
+        || definition.files(directory.path())? != files
+    {
         return Err(invalid(
             "archive differs from release metadata or distribution.include",
         ));
@@ -243,9 +264,14 @@ pub(crate) struct Package {
 
 pub(crate) fn prepare(root: &Path) -> io::Result<Package> {
     let definition = Definition::read(root)?;
-    let files = definition.files(root)?;
+    let mut files = definition.files(root)?;
+
+    if let Some(text) = &definition.release_manifest {
+        files.insert(MANIFEST_FILE_NAME.to_owned(), text.len() as u64);
+    }
+
     let event = &definition.event;
-    let bytes = archive::pack(root, &files)?;
+    let bytes = archive::pack(root, &files, definition.release_manifest.as_deref())?;
     let digest = super::zot::digest(&bytes);
     let _verified = extract(&bytes, &digest, event)?;
     println!("{} {}", event.name, event.version);

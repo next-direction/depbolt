@@ -4,7 +4,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use super::BuiltApplication;
+use super::BuiltProject;
 use super::cmake::BuildInputs;
 use crate::manifest::Linkage;
 
@@ -70,7 +70,7 @@ fn copy(source: &Path, directory: &Path) -> io::Result<tempfile::NamedTempFile> 
     Ok(temporary)
 }
 
-pub(super) fn install(built: &BuiltApplication, prefix: &Path) -> io::Result<PathBuf> {
+pub(super) fn install(built: &BuiltProject, prefix: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(prefix)?;
     let prefix = fs::canonicalize(prefix)?;
     let bin = prefix.join("bin");
@@ -100,7 +100,7 @@ pub(super) fn install(built: &BuiltApplication, prefix: &Path) -> io::Result<Pat
         .libraries
         .iter()
         .try_for_each(|source| publish(source, &lib).map(drop))
-        .and_then(|()| publish(&built.executable, &bin));
+        .and_then(|()| publish(&built.artifact, &bin));
 
     if result.is_err() {
         for path in published {

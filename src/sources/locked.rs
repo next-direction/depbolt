@@ -65,7 +65,31 @@ pub fn locked_sources(
     cache_root: &Path,
     access: LockedSourceAccess,
 ) -> Result<BTreeMap<String, LockedSource>, LockedSourceError> {
-    obtain_locked_sources(start, cache_root, SourcePolicy::LocalAndHttps(access))
+    obtain_locked_sources(
+        start,
+        cache_root,
+        SourcePolicy::LocalAndHttps(access),
+        Scope::All,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    All,
+    Production,
+}
+
+pub(crate) fn build_sources(
+    start: &Path,
+    cache_root: &Path,
+    scope: Scope,
+) -> Result<BTreeMap<String, LockedSource>, LockedSourceError> {
+    obtain_locked_sources(
+        start,
+        cache_root,
+        SourcePolicy::LocalAndHttps(LockedSourceAccess::Offline),
+        scope,
+    )
 }
 
 /// Finds the project from `start` and obtains its locked local Git and path packages.
@@ -80,7 +104,12 @@ pub fn locked_local_sources(
     cache_root: &Path,
     acquisition: Acquisition,
 ) -> Result<BTreeMap<String, LockedSource>, LockedSourceError> {
-    obtain_locked_sources(start, cache_root, SourcePolicy::LocalOnly(acquisition))
+    obtain_locked_sources(
+        start,
+        cache_root,
+        SourcePolicy::LocalOnly(acquisition),
+        Scope::All,
+    )
 }
 
 impl Project {
@@ -111,6 +140,7 @@ fn obtain_locked_sources(
     start: &Path,
     cache_root: &Path,
     policy: SourcePolicy,
+    scope: Scope,
 ) -> Result<BTreeMap<String, LockedSource>, LockedSourceError> {
     let project = project::find_project(start).map_err(LockedSourceError::Project)?;
     let Some(lockfile) = project.checked_lockfile()? else {
@@ -131,8 +161,11 @@ fn obtain_locked_sources(
     let mut security = None;
     let mut development = super::DevelopmentVersions::default();
 
+    let selected =
+        |name: &str| scope == Scope::All || !project.manifest.dev_dependencies.contains_key(name);
+
     for (name, request) in &project.manifest.dependencies {
-        if lockfile.packages()[name].registry.is_none() {
+        if selected(name) && lockfile.packages()[name].registry.is_none() {
             development.require(name, request);
         }
     }
@@ -149,6 +182,7 @@ fn obtain_locked_sources(
         .manifest
         .dependencies
         .keys()
+        .filter(|name| selected(name))
         .rev()
         .map(String::as_str)
         .collect();
@@ -352,6 +386,12 @@ fn validate_metadata(
     }
     for (child, request) in requirements {
         let selected = &lockfile.packages()[&child];
+        if let Some(pin) = &selected.registry {
+            super::check_member_edge(project, name, &package.source, &child, &request, pin)
+                .map_err(|error| mismatch(error.to_string()))?;
+            continue;
+        }
+
         development.require(&child, &request);
         let requested_source = super::child_selection(root, &package.source, &child, &request)
             .map_err(|error| mismatch(format!("dependency {child:?}: {error}")))?;

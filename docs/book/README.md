@@ -13,9 +13,10 @@ Build a Linux application, resolve its dependencies and reuse compiled libraries
 | Select versions and inspect updates | [Requirements](dependencies/version-requirements.md) and [lockfiles](dependencies/lockfiles.md) |
 | Configure a build | [Profiles](building-projects/profiles.md) and [toolchains](building-projects/toolchains.md) |
 | Use a third-party CMake project | [Package adapters](advanced-usage/package-adapters.md) |
+| Create a library without writing CMake | [Build and test a library](reference/manifest.md#build-and-test-a-library) |
 | Prepare a library archive | [Package author checklist](reference/manifest.md#package-author-checklist) and [development overrides](reference/configuration.md#development-overrides) |
 | Diagnose a failed build | [Troubleshooting](troubleshooting.md) |
 
-This handbook covers depbolt `1.0.0-beta.1`. Read the copy at your Git revision for matching instructions. Examples after Getting Started are independent. Merge entries into existing TOML tables instead of declaring a table twice.
+This handbook covers `1.0.0-beta.2`. Read the copy at your Git revision for matching instructions. Examples after Getting Started are independent. Merge entries into existing TOML tables instead of declaring a table twice.
 
 > **Trust boundary** · Inspect project files and dependencies before building. Only [builds and tests with Zot dependencies](dependencies/registries.md#build-from-zot) use Bubblewrap. Applications started with `run` execute on the host.

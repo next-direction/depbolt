@@ -138,7 +138,7 @@ fn pack(root: &Path) -> io::Result<Vec<u8>> {
     }
 
     layout(&files)?;
-    archive::pack(root, &files)
+    archive::pack(root, &files, None)
 }
 
 fn read(path: &Path, limit: u64) -> io::Result<Vec<u8>> {

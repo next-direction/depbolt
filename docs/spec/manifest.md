@@ -9,10 +9,10 @@ Use a regular TOML file at the project root. Schema 1 requires the following val
 | `schema-version` | integer | 1 |
 | `package.name` | string | Simple name matching `[a-z][a-z0-9]*(?:-[a-z0-9]+)*`. Libraries can use `vendor/package` with two such names. |
 | `package.version` | string | Concrete SemVer version |
-| `build.kind` | string | `executable`, `header-only` or `cmake-library` |
+| `build.kind` | string | `executable`, `header-only`, `library` or `cmake-library` |
 | `build.cpp-standard` | integer | 20 |
 
-Optional tables default to empty. They cover `dependencies`, [adapters](package-adapters.md), [profile](profiles.md), [target](targets.md) and library [features](features.md). The optional [overrides](#registry-overrides) array defaults to empty. [Distribution](#distribution-and-local-development) adds release requirements.
+Optional tables default to empty. They cover `dependencies`, [dev-dependencies](library-projects.md#test-dependencies), [adapters](package-adapters.md), [profile](profiles.md), [target](targets.md) and library [features](features.md). The optional [overrides](#registry-overrides) array defaults to empty. [Distribution](#distribution-and-local-development) adds release requirements.
 
 Reject unknown keys, missing required values, wrong types and invalid combinations. Report file, field path and cause for field errors and file position for syntax errors.
 
@@ -38,6 +38,7 @@ Fields below apply only to their specified kind.
 | `header-only` | `build.include-dir` | Required relative public include directory string |
 | `cmake-library` | `build.cmake-package` | Required Config package name string for `find_package` |
 | `cmake-library` | `build.target` | Required exported target string for `target_link_libraries` |
+| `library` | `build.linkage` | [Generated library](library-projects.md), default `["static"]` |
 | `cmake-library` | `build.linkage` | [Supported variants](linkage.md), default `["static"]` |
 | `cmake-library` | `build.cmake-options` | [Boolean options](package-adapters.md#cmake-options), default empty table |
 
@@ -58,7 +59,7 @@ cmake-package = "DemoCore"
 target = "DemoCore::demo-core"
 ```
 
-Consumers receive the public header path or an [installed CMake target](cmake-library.md). Any kind can be declared at the root. The [build command](build.md) requires an executable root. Manifest validation checks fields only. `update` runs no build steps. Git and path packages use the same parser. Packages without manifests resolve as leaves and need explicit adapters for builds.
+Consumers receive the public header path or an [installed CMake target](cmake-library.md). Any kind can be declared at the root. See [application builds](build.md) and [library projects](library-projects.md). Manifest validation checks fields only. `update` runs no build steps. Git and path packages use the same parser. Packages without manifests resolve as leaves and need explicit adapters for builds.
 
 ## Registry dependencies
 

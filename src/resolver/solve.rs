@@ -69,6 +69,7 @@ pub fn resolve_versions(
 
 #[derive(Default)]
 pub(crate) struct Preferences<'a> {
+    pub additional: BTreeMap<String, Vec<VersionRequirement>>,
     pub target: Option<&'a str>,
     pub locked: BTreeMap<&'a str, &'a crate::registry::RegistryPin>,
 }
@@ -486,7 +487,16 @@ impl DependencyProvider for Provider<'_> {
                     &loaded.last().expect("just loaded package").1
                 }
             };
-            let range = requirement.range(metadata.versions.keys());
+            let mut range = requirement.range(metadata.versions.keys());
+
+            if matches!(package, Package::Root)
+                && let Some(additional) = self.preferences.additional.get(name)
+            {
+                for other in additional {
+                    range = range.intersection(&other.range(metadata.versions.keys()));
+                }
+            }
+
             let request = features::request(requests, name);
 
             if let Sources::Routed { registries, .. } = &self.index

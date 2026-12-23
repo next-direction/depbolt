@@ -40,6 +40,12 @@ fn reads_build_metadata_for_each_package_kind() {
 
     for (fields, expected) in [
         (
+            "kind = 'library'",
+            BuildKind::Library {
+                linkage: vec![super::Linkage::Static],
+            },
+        ),
+        (
             "kind = 'executable'\ntarget = 'demo-cli'",
             BuildKind::Executable {
                 target: "demo-cli".into(),
@@ -76,6 +82,11 @@ fn reads_build_metadata_for_each_package_kind() {
 #[test]
 fn rejects_invalid_or_incompatible_build_fields() {
     for (fields, expected_field) in [
+        (
+            "kind = 'library'\ncmake-package = 'MyCore'",
+            "build.cmake-package",
+        ),
+        ("kind = 'library'\nlinkage = []", "build.linkage"),
         ("kind = 'executable'\ntarget = 'App::app'", "build.target"),
         ("kind = 'executable'\ntarget = 1", "build.target"),
         ("kind = 'executable'\ntarget = '--help'", "build.target"),
@@ -286,7 +297,7 @@ fn reports_invalid_fields_by_path() {
             "package.version",
             "expected a SemVer version",
         ),
-        ("executable", "library", "build.kind", "expected executable"),
+        ("executable", "unknown", "build.kind", "expected executable"),
         (
             "cpp-standard = 20",
             "cpp-standard = \"20\"",
@@ -390,5 +401,28 @@ fn package_links_require_public_https_urls() {
         ] {
             assert!(Manifest::parse(&input(link)).is_err(), "{field} {link}");
         }
+    }
+}
+
+#[test]
+fn test_dependencies_require_library_roots_and_unambiguous_sources() {
+    let library = EXAMPLE.replace("executable", "library");
+    let valid = "[dev-dependencies]\n'depbolt/catch2' = '^3.8.1'";
+    assert!(Manifest::parse(&format!("{EXAMPLE}{valid}")).is_err());
+    let manifest = Manifest::parse(&format!("{library}{valid}")).unwrap();
+    assert!(manifest.dependencies.is_empty());
+    assert!(manifest.dev_dependencies.contains_key("depbolt/catch2"));
+
+    for entry in [
+        "[dev-dependencies]\ninvalid = 42",
+        "[dev-dependencies]\ninvalid = '1.0.0'",
+        "[dev-dependencies]\n'demo/test' = { version = '1.0.0', optional = true }",
+        "[dev-dependencies]\n'demo/test' = { version = '1.0.0', registry = 'https://example.org/dev' }",
+        "[dev-dependencies]\n'demo/test' = '1.0.0'\n[target.linux-aarch64.dependencies]\n'demo/test' = '1.0.0'",
+    ] {
+        assert!(
+            Manifest::parse(&format!("{library}{entry}")).is_err(),
+            "{entry}"
+        );
     }
 }

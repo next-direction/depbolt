@@ -9,6 +9,9 @@ use crate::manifest::Linkage;
 use crate::process::{self, ProcessError};
 use crate::project::Project;
 
+mod library;
+pub(super) use library::{build_root_library, check_library, library_names};
+
 use super::sandbox::{Isolation, Sandbox};
 use super::toolchain::Toolchain;
 use super::{BuildOptions, BuildPurpose};
@@ -16,6 +19,8 @@ use crate::project::profile::Profile;
 
 #[derive(Clone)]
 pub(super) struct InstalledLibrary {
+    generated: bool,
+    options: BTreeMap<String, bool>,
     pub interface: bool,
     pub log: PathBuf,
     pub linkage: Linkage,
@@ -142,7 +147,6 @@ pub(super) fn build_library(
     directory: &Path,
     library: &InstalledLibrary,
     inputs: &BuildInputs,
-    options: &BTreeMap<String, bool>,
     profile: &Profile,
 ) -> io::Result<()> {
     fs::create_dir(directory)?;
@@ -152,12 +156,24 @@ pub(super) fn build_library(
     contents.push_str(&dependency_configuration(inputs, None));
     write_configuration(&configuration, &contents)?;
 
-    let mut configure = configure_command(toolchain, source, &work, profile);
+    let mut configure = if library.generated {
+        library::generate(directory, library, inputs)?;
+        let mut command = configure_command(toolchain, directory, &work, profile);
+        command.arg(cmake_path("DEPBOLT_SOURCE_DIR:PATH", source));
+        command
+    } else {
+        configure_command(toolchain, source, &work, profile)
+    };
+    if !library.generated {
+        configure
+            .arg(cmake_path(
+                "CMAKE_C_COMPILER:FILEPATH",
+                &toolchain.c_compiler.path,
+            ))
+            .arg("-DBUILD_TESTING:BOOL=OFF");
+    }
+
     configure
-        .arg(cmake_path(
-            "CMAKE_C_COMPILER:FILEPATH",
-            &toolchain.c_compiler.path,
-        ))
         .arg(cmake_path("CMAKE_INSTALL_PREFIX:PATH", &library.prefix))
         .arg(cmake_path("CMAKE_PROJECT_INCLUDE:FILEPATH", &configuration))
         .args([
@@ -170,17 +186,22 @@ pub(super) fn build_library(
                 Linkage::Static => "-DBUILD_SHARED_LIBS:BOOL=OFF",
                 Linkage::Shared => "-DBUILD_SHARED_LIBS:BOOL=ON",
             },
-            "-DBUILD_TESTING:BOOL=OFF",
         ]);
 
-    for (name, enabled) in options {
+    for (name, enabled) in &library.options {
         let value = if *enabled { "ON" } else { "OFF" };
 
         configure.arg(format!("-D{name}:BOOL={value}"));
     }
 
     add_dependency_arguments(&mut configure, inputs);
-    let sandbox = Sandbox::new(inputs, directory, source);
+    let sandbox = if library.generated {
+        let mut sandbox = Sandbox::new(inputs, directory, &source.join("src"));
+        sandbox.add_source(source.join("include"));
+        sandbox
+    } else {
+        Sandbox::new(inputs, directory, source)
+    };
     let mut log = Vec::new();
     let mut step = |phase: &str, command: &mut Command| {
         writeln!(log, "=== {phase} ===")?;

@@ -154,7 +154,7 @@ fn rejects_unexpected_payload_even_with_matching_digests() {
     let mut metadata: Metadata = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
     let path = "lib/example.pc";
     let files = BTreeMap::from([(path.to_owned(), path.len() as u64)]);
-    let archive = archive::pack(dir.path(), &files).unwrap();
+    let archive = archive::pack(dir.path(), &files, None).unwrap();
     metadata.sha256 = digest(&archive);
     let bytes = serde_json::to_vec(&metadata).unwrap();
     fs::write(root.join("install.tar.gz"), archive).unwrap();

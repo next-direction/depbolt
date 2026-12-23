@@ -39,7 +39,11 @@ pub(super) fn validate_path(path: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn pack(root: &Path, files: &BTreeMap<String, u64>) -> io::Result<Vec<u8>> {
+pub(super) fn pack(
+    root: &Path,
+    files: &BTreeMap<String, u64>,
+    manifest: Option<&str>,
+) -> io::Result<Vec<u8>> {
     let mut tar = Builder::new(GzEncoder::new(Vec::new(), Compression::new(6)));
 
     for (name, size) in files {
@@ -52,6 +56,13 @@ pub(super) fn pack(root: &Path, files: &BTreeMap<String, u64>) -> io::Result<Vec
         header.set_gid(0);
         header.set_mtime(0);
         header.set_cksum();
+        if name == crate::manifest::MANIFEST_FILE_NAME
+            && let Some(text) = manifest
+        {
+            tar.append(&header, text.as_bytes())?;
+            continue;
+        }
+
         let file = File::open(root.join(name))?;
         let mut input = file.take(size + 1);
         tar.append(&header, &mut input)?;

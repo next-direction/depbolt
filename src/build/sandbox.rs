@@ -61,6 +61,10 @@ impl<'a> Sandbox<'a> {
         }
     }
 
+    pub(super) fn add_source(&mut self, path: PathBuf) {
+        self.sources.push(path);
+    }
+
     pub(super) fn application(
         inputs: &'a BuildInputs,
         work: &'a Path,

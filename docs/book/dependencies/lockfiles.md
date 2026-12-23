@@ -27,7 +27,7 @@ photo-editor v0.1.0
     image-codec v0.1.2 (*)
 ```
 
-The marker `(*)` points to a package already expanded above. Git entries show the full commit and path entries show a project-relative path. The command checks the manifest, lockfile and registry mapping without reading package sources, cache entries or index files. Run an update to reflect changes inside path packages. An invalid or required but missing lockfile produces no tree.
+Direct [test dependencies](../reference/manifest.md#test-dependencies) carry a `[dev]` label. The marker `(*)` points to a package already expanded above. Git entries show the full commit and path entries show a project-relative path. The command checks the manifest, lockfile and registry mapping without reading package sources, cache entries or index files. Run an update to reflect changes inside path packages. An invalid or required but missing lockfile produces no tree.
 
 ---
 

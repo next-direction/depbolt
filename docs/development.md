@@ -188,7 +188,10 @@ Use `/usr/bin/bwrap` with `--disable-userns` support and permission to create us
 ```sh
 cargo build --locked
 PATH=/usr/bin:$PATH python3 docs/examples/registry-sandbox.py
+PATH=/usr/bin:$PATH python3 docs/examples/registry-libraries.py
 ```
+
+The [library test](examples/registry-libraries.py) publishes two generated libraries in disposable Zot. An application and a third library consume them offline before and after a targeted upgrade. A workspace test resolves an external dependency through a local test helper and switches from a sibling checkout to a signed release.
 
 The [sandbox test](examples/registry-sandbox.py) packages a header library and a transitive static library. It checks host data exclusion during CMake configuration. See [isolation limits](spec/build.md#linux-isolation-for-zot).
 
@@ -250,6 +253,7 @@ cargo test --locked --lib registry::zot
 cargo test --locked --lib age_filter
 PATH=/usr/bin:$PATH python3 docs/examples/registry-acceptance.py
 PATH=/usr/bin:$PATH python3 docs/examples/registry-sandbox.py
+PATH=/usr/bin:$PATH python3 docs/examples/registry-libraries.py
 ```
 
 Rust tests cover exact age boundaries, older candidates, exceptions, unsigned or altered events and incorrect prefixes. [Offline tests](../src/registry/zot/trust/worker/tests/locked.rs) use separate processes to verify size, digest, graph and origin. The HTTPS fixture signs independently using OpenSSH. Missing or recent observations block even existing locks. An exception for a parent cannot authorize a child. Revocation overrides age exceptions in a populated offline cache after trust refresh.

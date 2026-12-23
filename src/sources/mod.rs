@@ -8,7 +8,7 @@ use crate::git_source::source::GitSource;
 use crate::project::manifest::{Dependency, GitReference, MANIFEST_FILE_NAME, Manifest};
 
 pub(crate) mod acquire;
-mod locked;
+pub(crate) mod locked;
 
 pub use acquire::UpdateSources;
 pub use locked::{
@@ -285,4 +285,42 @@ impl DevelopmentVersions {
 
         Ok(())
     }
+}
+
+pub(crate) fn check_member_edge(
+    project: &crate::project::Project,
+    parent_name: &str,
+    parent: &PackageSource,
+    name: &str,
+    request: &Dependency,
+    pin: &crate::registry::RegistryPin,
+) -> io::Result<()> {
+    use crate::project::{config, overrides};
+    let root = &project.root;
+    let settings = config::read_config(&root.join(".depbolt/config.toml"))?;
+    let bindings = overrides::bind(
+        root,
+        &settings.registries,
+        project.manifest.overrides.iter(),
+    )?;
+
+    if let PackageSource::Path(path) = parent
+        && settings.members.get(parent_name) == Some(path)
+        && let Dependency::Registry { registry, version } = request
+        && !settings.uses_member(name, registry, &bindings)
+        && (!settings.local.contains_key(name) || settings.members.contains_key(name))
+        && name.contains('/')
+    {
+        let origin = overrides::location(root, &settings.registries, registry, name)?;
+
+        if overrides::effective(&bindings, name, &origin) == pin.index
+            && version.matches(&pin.version)
+        {
+            return Ok(());
+        }
+    }
+
+    Err(io::Error::other(format!(
+        "registry dependency {name} does not match the workspace requirement from {parent_name}"
+    )))
 }

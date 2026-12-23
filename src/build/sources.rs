@@ -56,7 +56,9 @@ impl PreparedSources {
             }
 
             for child in children {
-                if !manifest.dependencies.contains_key(child) || !self.packages.contains_key(child)
+                if !manifest.dependencies.contains_key(child)
+                    || manifest.dev_dependencies.contains_key(child)
+                    || !self.packages.contains_key(child)
                 {
                     return Err(io::Error::other(format!(
                         "adapters.{name}.dependencies: {child:?} must be an active direct dependency"
@@ -93,6 +95,13 @@ pub fn prepare_locked_sources(
     access: LockedSourceAccess,
 ) -> io::Result<PreparedSources> {
     let sources = project::locked_sources(start, cache_root, access).map_err(io::Error::other)?;
+    prepare(sources, workspace)
+}
+
+pub(super) fn prepare(
+    sources: BTreeMap<String, project::LockedSource>,
+    workspace: &Path,
+) -> io::Result<PreparedSources> {
     let workspace = workspace.canonicalize()?;
     let snapshot = tempfile::Builder::new()
         .prefix("sources-")

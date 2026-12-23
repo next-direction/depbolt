@@ -44,6 +44,7 @@ pub struct Manifest {
     pub name: String,
     pub version: Version,
     pub build: BuildKind,
+    pub(crate) dev_dependencies: BTreeMap<String, Dependency>,
     pub dependencies: BTreeMap<String, Dependency>,
     pub(crate) sources: targets::Sources,
     pub(crate) profiles: super::profile::Profiles,
@@ -71,7 +72,9 @@ impl Linkage {
 
     pub(crate) fn check(self, build: Option<&BuildKind>) -> io::Result<()> {
         let supported = match build {
-            Some(BuildKind::CmakeLibrary { linkage, .. }) => linkage.contains(&self),
+            Some(BuildKind::CmakeLibrary { linkage, .. } | BuildKind::Library { linkage }) => {
+                linkage.contains(&self)
+            }
             _ => self == Self::Static,
         };
 
@@ -110,6 +113,10 @@ pub enum BuildKind {
         target: String,
         cmake_options: BTreeMap<String, bool>,
     },
+    /// Native library with generated CMake configuration.
+    Library {
+        linkage: Vec<Linkage>,
+    },
     CmakeLibrary {
         linkage: Vec<Linkage>,
         cmake_package: String,
@@ -119,7 +126,7 @@ pub enum BuildKind {
 }
 
 /// A Git revision, local package directory or named registry requirement.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Dependency {
     Git(GitDependency),
@@ -138,7 +145,7 @@ impl From<GitDependency> for Dependency {
 }
 
 /// The Git repository and revision requested for a dependency.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitDependency {
     /// The repository location as written in the manifest.
     pub git: String,
@@ -146,7 +153,7 @@ pub struct GitDependency {
 }
 
 /// A revision specified by a tag, a branch, or a full commit hash.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GitReference {
     Tag(String),
     Branch(String),
@@ -186,6 +193,9 @@ impl Manifest {
             .dependencies
             .retain(|name, _| !inactive.contains(name));
         manifest.features.requests = plan.requests;
+        manifest
+            .dependencies
+            .extend(manifest.dev_dependencies.clone());
         Ok(manifest)
     }
 

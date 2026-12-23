@@ -4,19 +4,21 @@ Our goal for 1.0 is a dependable way to build C++ projects from source on Linux 
 
 ## Current beta
 
-**1.0.0-beta.1 · Package management and builds**
+**1.0.0-beta.2 · Library development in a workspace**
 
-You can [create a C++20 project](getting-started/first-project.md), add dependencies from Git, local directories or a Zot registry, and build and test with CMake and Ninja. Commit the [lockfile](dependencies/lockfiles.md) to share resolved versions and source identities. For registry packages, depbolt verifies publisher signatures and can enforce a minimum release age.
+You can now [build and test a library](reference/manifest.md#build-and-test-a-library) as its own project. Use [test dependencies](reference/manifest.md#test-dependencies) for tools such as Catch2. They stay in your lockfile and are omitted from the published manifest. With [local workspace members](advanced-usage/workspaces.md#use-local-members), you can test changes in a dependent project before publishing a new version.
+
+The first beta introduced the core workflow. You can [create a C++20 project](getting-started/first-project.md), add dependencies from Git, local directories or a Zot registry, and build and test with CMake and Ninja. Commit the [lockfile](dependencies/lockfiles.md) to share resolved versions and source identities. For registry packages, depbolt verifies publisher signatures and can enforce a minimum release age.
 
 This beta is experimental. Read [Experimental status and safe usage](getting-started/experimental.md) before trying it on an existing project.
 
 ## Planned milestones
 
-**1.0.0-beta.2 · Everyday development**
+**1.0.0-beta.3 · Everyday development**
 
-We plan to use depbolt throughout a real C++ project, from installation on a fresh machine to the first dependency upgrade. We'll focus on friction when updating depbolt itself, reviewing dependency changes, building offline and installing an application.
+We plan to use depbolt throughout a real C++ project, from installation on a fresh machine to the first dependency upgrade. We want to verify that a library tested locally also works in a separate project after publication. We'll focus on friction when updating depbolt itself, reviewing dependency changes, building offline and installing an application.
 
-**1.0.0-beta.3 · Compatibility and diagnostics**
+**1.0.0-beta.4 · Compatibility and diagnostics**
 
 When a build fails because a compiler is missing or a sandbox cannot start, the error should explain what to check next. We also plan to document which CLI commands, manifest fields, lockfile formats and registry protocols will remain compatible across upgrades, and how to migrate existing projects.
 
