@@ -59,6 +59,36 @@ int main() {
     assert "Cache hit next-direction/probe-api" in warm.stderr, warm.stderr
     assert not paths and lock.read_bytes() == original
 
+    # Keep a dependency warning out of the root's strict policy.
+    manifest = source / "depbolt.toml"
+    base = manifest.read_text()
+
+    def checked_build(warnings, sanitizer, expected):
+        manifest.write_text(base + f"""
+[profile.checked]
+inherits = "debug"
+project-warnings = {json.dumps(warnings)}
+cxxflags = ["-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow",
+            "-fsanitize={sanitizer}", "-fno-omit-frame-pointer", "-fno-sanitize-recover=all"]
+ldflags = ["-fsanitize={sanitizer}"]
+""")
+        run = subprocess.run([*command, "--profile", "checked"], cwd=source, env=env,
+                             check=True, stderr=subprocess.PIPE, text=True)
+        for package in ("core", "api"):
+            assert f"Cache {expected} next-direction/probe-{package}" in run.stderr, run.stderr
+        database = source / ".depbolt/build/profiles/checked/editor/compile_commands.json"
+        for row in json.loads(database.read_text()):
+            assert ("-Werror" in row["command"]) == bool(warnings)
+        assert not paths and lock.read_bytes() == original
+
+    checked_build(["-Werror"], "undefined", "miss")
+    with (source / "tests/case.cpp").open("a") as stream:
+        stream.write("// test-only edit\n")
+    checked_build(["-Werror"], "undefined", "hit")
+    checked_build([], "undefined", "hit")
+    checked_build([], "signed-integer-overflow", "miss")
+    manifest.write_text(base)
+
     # A local library pulls an external release into a sibling's test graph.
     workspace = root / "group"
     helper = workspace / "helper"
@@ -160,7 +190,7 @@ def exercise(root, origin, registry, paths, corrupt, _payload):
     package = sandbox["package"]
     core = package(root, "next-direction/probe-core", "0.1.0", 'kind = "library"', {
         "include/core.hpp": "int base();\n",
-        "src/core.cpp": "int base() {\n\n    return 41;\n}\n",
+        "src/core.cpp": "int base() {\n    int unused = 0;\n    return 41;\n}\n",
     }, "", links='repository = "https://example.org/probe"\nhomepage = "https://example.org/"')
     api = package(root, "next-direction/probe-api", "1.1.0", 'kind = "library"', {
         "include/probe.hpp": "int answer();\n",

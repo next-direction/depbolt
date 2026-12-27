@@ -14,6 +14,8 @@ Each package has a build ID. Changes to source files, compiler, flags, environme
 
 `Cache bypass` means reuse was skipped. Examples include extra header search paths through `CPATH`, unreadable dpkg status, CMake interface packages and their dependent libraries. Package build permission is still required on cache hits.
 
+For unsupported flags, look for a location such as `profile.checked.cxxflags[1]` (the second entry) or `CXXFLAGS[0]` (the first whitespace-separated token). The cache diagnostic shows a recognized option prefix when available and hides argument values. Compiler output may still include them. Review the input before changing it. The [checked profile](../building-projects/profiles.md#strict-checks-in-your-own-code) supports common warnings and sanitizers.
+
 Use `depbolt cache stats` to see the number and size of stored installations. Use `depbolt clean` for project builds or `depbolt cache clean` to clear shared artifacts across projects. Both preserve Git sources.
 
 ---

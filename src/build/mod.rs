@@ -211,7 +211,7 @@ fn build_project_for(
         }
     }
 
-    let selected = Profile::resolve(&project.root, &project.manifest.profiles, name)?;
+    let mut selected = Profile::resolve(&project.root, &project.manifest.profiles, name)?;
     let toolchain = Toolchain::detect_for(compiler)?;
     eprintln!(
         "C++ compiler: {} {} ({})",
@@ -341,6 +341,7 @@ fn build_project_for(
         Default::default()
     };
 
+    selected.cxxflags.append(&mut selected.project_warnings);
     let BuildKind::Executable { target } = kind else {
         let artifact = cmake::build_root_library(
             &project,

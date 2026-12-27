@@ -121,17 +121,45 @@ impl Fingerprint {
 }
 
 fn unknown_flag(flag: &str) -> bool {
-    ![
-        "-D",
-        "-U",
-        "-O",
-        "-g",
-        "-std=",
-        "-fsanitize=",
-        "-fno-omit-frame-pointer",
-    ]
-    .iter()
-    .any(|prefix| flag.starts_with(prefix))
+    if crate::project::profile::warning_flag(flag)
+        || matches!(
+            flag,
+            "-fno-sanitize-recover=all" | "-fno-omit-frame-pointer"
+        )
+    {
+        return false;
+    }
+    !["-D", "-U", "-O", "-g", "-std=", "-fsanitize="]
+        .iter()
+        .any(|prefix| flag.starts_with(prefix))
+}
+
+fn unsupported_flags<'a>(source: &str, flags: impl Iterator<Item = &'a str>) -> bool {
+    let mut unsupported = false;
+    for (index, flag) in flags.enumerate() {
+        if unknown_flag(flag) {
+            // Only report known option families. Paths, values and arbitrary tokens can be sensitive.
+            let family = [
+                "-I",
+                "-L",
+                "-Wl,",
+                "-isystem",
+                "-include",
+                "-fplugin=",
+                "-march=",
+                "-W",
+                "@",
+            ]
+            .into_iter()
+            .find(|prefix| flag.starts_with(prefix))
+            .unwrap_or("unrecognized");
+            eprintln!(
+                "Cache bypass: unsupported flag in {source}[{index}] ({family}, argument hidden)"
+            );
+            unsupported = true;
+        }
+    }
+    unsupported
 }
 
 // Prefix hashes keep the cache key unchanged. Only the first differing
@@ -181,6 +209,7 @@ impl Comparison {
 }
 
 pub(super) struct Identities {
+    project_warnings: Vec<String>,
     comparison: Comparison,
     common: Fingerprint,
     bypass: BTreeSet<String>,
@@ -269,21 +298,26 @@ impl Identities {
                     | "COMPILER_PATH"
                     | "CMAKE_PROJECT_INCLUDE"
             ) || (matches!(name, "CXXFLAGS" | "LDFLAGS" | "CFLAGS")
-                && value.to_string_lossy().split_whitespace().any(unknown_flag))
+                && unsupported_flags(name, value.to_string_lossy().split_whitespace()))
             {
                 common.uncertain = true;
             }
         }
 
-        common.uncertain |= profile
-            .cxxflags
-            .iter()
-            .chain(&profile.ldflags)
-            .any(|flag| unknown_flag(flag));
+        for (field, flags) in [
+            ("cxxflags", &profile.cxxflags),
+            ("ldflags", &profile.ldflags),
+        ] {
+            common.uncertain |= unsupported_flags(
+                &format!("profile.{name}.{field}"),
+                flags.iter().map(String::as_str),
+            );
+        }
 
         comparison.mark("build environment changed", &common);
 
         Self {
+            project_warnings: profile.project_warnings.clone(),
             comparison,
             common,
             bypass: BTreeSet::new(),
@@ -423,6 +457,9 @@ impl Identities {
             &manifest.build,
             manifest.dependencies.keys(),
         );
+        for flag in &self.project_warnings {
+            id.field("project-warning", flag);
+        }
         id.field("version", manifest.version.to_string());
         id.tree(&project.root, Path::new("src"), &manifest.sources.excluded)?;
 
@@ -451,10 +488,37 @@ mod tests {
     use super::*;
     use crate::project::PackageSource;
 
+    #[test]
+    fn checked_flags_do_not_admit_untracked_inputs() {
+        for flag in [
+            "-Wall",
+            "-Wextra",
+            "-Wpedantic",
+            "-Werror",
+            "-Wconversion",
+            "-Wshadow",
+            "-fsanitize=address,undefined",
+            "-fno-omit-frame-pointer",
+            "-fno-sanitize-recover=all",
+        ] {
+            assert!(!unknown_flag(flag), "{flag}");
+        }
+        for flag in [
+            "-Wl,@file",
+            "-Wp,-include,file",
+            "-Ipath",
+            "-Wall @file",
+            "-fno-sanitize-recover=other",
+        ] {
+            assert!(unknown_flag(flag), "{flag}");
+        }
+    }
+
     fn variants(source: PackageSource, local: &str) -> BTreeMap<String, String> {
         let mut common = Fingerprint::default();
         common.field("local", local);
         let mut ids = Identities {
+            project_warnings: Vec::new(),
             comparison: Comparison {
                 checkpoints: vec![],
             },

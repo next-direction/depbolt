@@ -15,6 +15,7 @@ fn variant(source: &Path, configuration: &'static str) -> Variant {
     let manifest = Manifest::read(source).expect("curated fmt manifest");
     let profile = Profile {
         override_workspace: false,
+        project_warnings: Vec::new(),
         cmake_name: configuration,
         cxxflags: Vec::new(),
         ldflags: Vec::new(),

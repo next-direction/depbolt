@@ -4,7 +4,9 @@ Our goal for 1.0 is a dependable way to build C++ projects from source on Linux 
 
 ## Current beta
 
-**1.0.0-beta.3 · Everyday development**
+**1.0.0-beta.3.1 · Everyday development**
+
+The Beta 3.1 hotfix supports [strict warnings and sanitizers](building-projects/profiles.md#strict-checks-in-your-own-code) with dependency caching and identifies unsupported flags by location.
 
 Feedback from a C++ workspace shaped this release. You can [add a sibling library and approve its builds](advanced-usage/workspaces.md#approve-a-workspace-member), keep locked Zot releases during [offline updates](dependencies/lockfiles.md) and [export compiler settings for your editor](advanced-usage/workspaces.md#editor-setup). Repeated isolated tests can [reuse compiled libraries](advanced-usage/caching.md) such as Catch2.
 

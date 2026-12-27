@@ -1541,6 +1541,12 @@ int main() {
     for value in [41, 42] {
         configure(value);
         let output = invoke(&["run", "--profile", "checked", "--allow-package-builds"]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let diagnostic = stderr
+            .lines()
+            .find(|line| line.contains("profile.checked.ldflags[0]"))
+            .unwrap();
+        assert!(diagnostic.contains("-Wl,") && !diagnostic.contains("program.map"));
         assert!(
             output
                 .stdout

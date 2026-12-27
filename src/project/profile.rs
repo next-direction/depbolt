@@ -13,8 +13,16 @@ pub(crate) type Profiles = BTreeMap<String, Profile>;
 pub(crate) struct Profile {
     pub override_workspace: bool,
     pub cmake_name: &'static str,
+    pub project_warnings: Vec<String>,
     pub cxxflags: Vec<String>,
     pub ldflags: Vec<String>,
+}
+
+pub(crate) fn warning_flag(flag: &str) -> bool {
+    matches!(
+        flag,
+        "-Wall" | "-Wextra" | "-Wpedantic" | "-Werror" | "-Wconversion" | "-Wshadow"
+    )
 }
 
 impl Profile {
@@ -27,6 +35,7 @@ impl Profile {
 
         Some(Self {
             override_workspace: false,
+            project_warnings: Vec::new(),
             cmake_name,
             cxxflags: Vec::new(),
             ldflags: Vec::new(),
@@ -77,7 +86,13 @@ pub(crate) fn parse(table: &Table) -> Result<Profiles, FieldError> {
         toml_fields::check_keys(
             settings,
             &prefix,
-            &["inherits", "cxxflags", "ldflags", "override-workspace"],
+            &[
+                "inherits",
+                "cxxflags",
+                "ldflags",
+                "project-warnings",
+                "override-workspace",
+            ],
         )?;
         let base = toml_fields::required(settings, &prefix, "inherits", "a string", Value::as_str)?;
         let mut profile = Profile::builtin(base).ok_or_else(|| {
@@ -103,6 +118,15 @@ pub(crate) fn parse(table: &Table) -> Result<Profiles, FieldError> {
 
         profile.cxxflags = flags(settings, &prefix, "cxxflags")?;
         profile.ldflags = flags(settings, &prefix, "ldflags")?;
+        profile.project_warnings = flags(settings, &prefix, "project-warnings")?;
+        for (index, flag) in profile.project_warnings.iter().enumerate() {
+            if !warning_flag(flag) {
+                return Err(FieldError::new(
+                    format!("{prefix}project-warnings[{index}]"),
+                    "expected a supported warning option",
+                ));
+            }
+        }
         profiles.insert(name.clone(), profile);
     }
 
@@ -145,6 +169,8 @@ mod tests {
     fn rejects_invalid_definitions_in_both_manifest_formats() {
         for input in [
             "profile = false",
+            "profile.custom = { inherits = 'debug', project-warnings = ['-fsanitize=address'] }",
+            "profile.custom = { inherits = 'debug', project-warnings = ['-Wl,@file'] }",
             "profile.debug.inherits = 'release'",
             "profile.release.inherits = 'debug'",
             "profile.'../escape'.inherits = 'debug'",
