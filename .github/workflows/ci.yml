@@ -44,6 +44,19 @@ jobs:
           cargo test --locked --lib toolchain::tests::installed_toolchain -- --ignored --nocapture
           cargo test --locked --lib identity::compatibility::tests::installed_profiles -- --ignored
 
+      - name: Install the CLI and smoke-test a new offline application
+        run: |
+          cargo install --debug --locked --offline --path . --root "$RUNNER_TEMP/depbolt-cli"
+          export PATH="$RUNNER_TEMP/depbolt-cli/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          depbolt --version
+          depbolt new hello
+          cd hello
+          depbolt update --offline
+          depbolt test --locked --offline
+          depbolt install --release --prefix ./dist --locked --offline
+          ./dist/bin/app
+
       - name: Run build integration tests
         run: cargo test --locked --test build --test workspaces --test registry_config -- --include-ignored
 

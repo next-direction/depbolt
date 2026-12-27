@@ -193,6 +193,10 @@ impl Identities {
     pub fn new(toolchain: &Toolchain, name: &str, profile: &Profile, isolation: Isolation) -> Self {
         let mut common = Fingerprint::default();
         common.field("recipe", "depbolt-v3-c++20");
+        if isolation == Isolation::Bubblewrap {
+            common.field("isolation", "bubblewrap-v1");
+        }
+
         common.field("os", env::consts::OS);
         common.field("arch", env::consts::ARCH);
         common.field("compiler", format!("{:?}", toolchain.family));

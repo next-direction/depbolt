@@ -17,6 +17,6 @@ Build a Linux application, resolve its dependencies and reuse compiled libraries
 | Prepare a library archive | [Package author checklist](reference/manifest.md#package-author-checklist) and [development overrides](reference/configuration.md#development-overrides) |
 | Diagnose a failed build | [Troubleshooting](troubleshooting.md) |
 
-This handbook covers `1.0.0-beta.2`. Read the copy at your Git revision for matching instructions. Examples after Getting Started are independent. Merge entries into existing TOML tables instead of declaring a table twice.
+This handbook covers `1.0.0-beta.3`. Read the copy at your Git revision for matching instructions. Examples after Getting Started are independent. Merge entries into existing TOML tables instead of declaring a table twice.
 
 > **Trust boundary** · Inspect project files and dependencies before building. Only [builds and tests with Zot dependencies](dependencies/registries.md#build-from-zot) use Bubblewrap. Applications started with `run` execute on the host.

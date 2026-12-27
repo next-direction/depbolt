@@ -1,7 +1,7 @@
 # depbolt
 
 > [!WARNING]
-> **depbolt 1.0.0-beta.2 is experimental. Use at your own risk.**
+> **depbolt 1.0.0-beta.3 is experimental. Use at your own risk.**
 > Commands and file formats may change. We discourage production use.
 > [Read about current limitations and safe usage](docs/book/getting-started/experimental.md).
 

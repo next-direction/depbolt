@@ -228,7 +228,8 @@ Neither command uploads files or executes build scripts.
 Use qualified registry dependencies for all platforms. A published dependency
 without a registry inherits the publishing registry. For another registry
 use its canonical HTTPS URL and configure that URL in the consuming project.
-Local aliases, Git or path requirements, profiles, adapters and manifest
+Packaging removes local profiles and test dependencies from the archived manifest.
+Local aliases, Git or path requirements, adapters and manifest
 overrides prevent packaging. Use [development overrides](configuration.md#development-overrides)
 for local work. The lockfile and local settings stay outside the archive.
 

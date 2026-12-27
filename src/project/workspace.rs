@@ -30,7 +30,7 @@ pub(crate) fn read(root: &Path) -> Result<Table, FieldError> {
     Ok(table)
 }
 
-fn enclosing(project: &Path) -> io::Result<Option<(&Path, Table)>> {
+pub(crate) fn enclosing(project: &Path) -> io::Result<Option<(&Path, Table)>> {
     for root in project.ancestors().skip(1) {
         let path = root.join(FILE);
 

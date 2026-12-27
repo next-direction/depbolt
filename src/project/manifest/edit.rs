@@ -15,7 +15,47 @@ use super::{Dependency, GitReference, MANIFEST_FILE_NAME, Manifest};
 ///
 /// Returns an error if the name is already present or the resulting manifest is invalid.
 pub fn add_dependency(name: &OsStr, dependency: impl Into<Dependency>) -> Result<(), ProjectError> {
-    let name = project::package_name(name)?;
+    add_with_backup(name, dependency.into()).map(|_| ())
+}
+
+pub(crate) struct ManifestEdit {
+    root: std::path::PathBuf,
+    input: String,
+    updated: String,
+    permissions: fs::Permissions,
+}
+
+impl ManifestEdit {
+    pub(crate) fn rollback(self) -> Result<(), ProjectError> {
+        let path = self.root.join(MANIFEST_FILE_NAME);
+        let lock = File::open(&self.root).map_err(|error| update_error(&path, error))?;
+        lock.lock().map_err(|error| update_error(&path, error))?;
+
+        if !path.symlink_metadata().is_ok_and(|m| m.is_file())
+            || fs::read_to_string(&path).map_err(|error| update_error(&path, error))?
+                != self.updated
+        {
+            return Err(ProjectError::Edit {
+                path,
+                reason: "manifest changed during resolution, skipping rollback".into(),
+            });
+        }
+
+        replace_manifest(&self.root, &path, &self.input, self.permissions)
+    }
+}
+
+pub(crate) fn add_with_backup(
+    name: &OsStr,
+    dependency: Dependency,
+) -> Result<ManifestEdit, ProjectError> {
+    let name = if matches!(dependency, Dependency::Registry { .. }) {
+        name.to_str()
+            .filter(|n| n.parse::<QualifiedPackageName>().is_ok())
+            .ok_or_else(|| ProjectError::InvalidName(name.to_owned()))?
+    } else {
+        project::package_name(name)?
+    };
     edit_manifest(|path, document| {
         let dependencies = document
             .entry("dependencies")
@@ -31,7 +71,7 @@ pub fn add_dependency(name: &OsStr, dependency: impl Into<Dependency>) -> Result
                 name: name.to_owned(),
             });
         }
-        dependencies.insert(name, Item::Value(dependency_entry(dependency.into())));
+        dependencies.insert(name, Item::Value(dependency_entry(dependency)));
         Ok(())
     })
 }
@@ -58,11 +98,12 @@ pub fn remove_dependency(name: &OsStr) -> Result<(), ProjectError> {
                 name: name.to_owned(),
             })
     })
+    .map(|_| ())
 }
 
 fn edit_manifest(
     edit: impl FnOnce(&Path, &mut DocumentMut) -> Result<(), ProjectError>,
-) -> Result<(), ProjectError> {
+) -> Result<ManifestEdit, ProjectError> {
     let start = env::current_dir().map_err(ProjectError::CurrentDirectory)?;
     let project = project::find_project(&start)?;
     let path = project.root.join(MANIFEST_FILE_NAME);
@@ -94,7 +135,13 @@ fn edit_manifest(
 
     let updated = document.to_string();
     Manifest::parse_at(&path, &updated).map_err(ProjectError::Manifest)?;
-    replace_manifest(&project.root, &path, &updated, metadata.permissions())
+    replace_manifest(&project.root, &path, &updated, metadata.permissions())?;
+    Ok(ManifestEdit {
+        root: project.root,
+        input,
+        updated,
+        permissions: metadata.permissions(),
+    })
 }
 
 fn dependency_entry(dependency: Dependency) -> Value {
@@ -110,6 +157,10 @@ fn dependency_entry(dependency: Dependency) -> Value {
             entry.insert(key, Value::from(reference));
         }
         Dependency::Registry { registry, version } => {
+            if registry == crate::registry::DEFAULT_REGISTRY {
+                return Value::from(version.to_string());
+            }
+
             entry.insert("version", Value::from(version.to_string()));
             entry.insert("registry", Value::from(registry));
         }

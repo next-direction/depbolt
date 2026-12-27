@@ -1,7 +1,7 @@
 [package]
 name = "depbolt"
 default-run = "depbolt"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.3"
 license = "MIT"
 description = "A Linux-first C++20 package and build manager using CMake and Ninja"
 homepage = "https://depbolt.dev"

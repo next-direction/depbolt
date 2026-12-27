@@ -63,6 +63,36 @@ fn run_cli() -> Result<(), CliError> {
         return registry::run(command, args);
     }
 
+    if option
+        .as_deref()
+        .is_some_and(|option| option == "permissions")
+    {
+        let action = args.next().unwrap_or_default();
+        let package = args.next();
+
+        if let Some(extra) = args.next() {
+            return Err(CliError::UnexpectedArgument(extra));
+        }
+
+        let name = package.as_deref().and_then(|n| n.to_str());
+
+        match (action.to_str(), name) {
+            (Some("list"), None) if package.is_none() => {}
+            (Some("grant" | "revoke"), Some(name))
+                if name
+                    .parse::<crate::registry::QualifiedPackageName>()
+                    .is_ok() => {}
+            _ => {
+                return Err(CliError::UnexpectedArgument(
+                    "expected permissions list | grant <vendor/name> | revoke <vendor/name>".into(),
+                ));
+            }
+        }
+
+        return build::grants::manage(action.to_str().expect("validated action"), name)
+            .map_err(CliError::Build);
+    }
+
     if option.as_deref().is_some_and(|option| option == "cache") {
         let clean = match args.next().as_deref().and_then(|arg| arg.to_str()) {
             Some("stats") => false,
@@ -126,10 +156,11 @@ fn run_cli() -> Result<(), CliError> {
         || install_application
         || option.as_deref().is_some_and(|option| option == "build")
     {
-        let mut permission = build::PackageBuildPermission::Deny;
+        let mut permission = build::PackageBuildPermission::Workspace;
         let mut profile = None;
         let mut compiler = None;
         let mut prefix = None;
+        let mut export = false;
 
         // The build pipeline already enforces both guarantees for every profile.
         let mut flags = ResolutionFlags::default();
@@ -140,8 +171,13 @@ fn run_cli() -> Result<(), CliError> {
             }
 
             match flag.to_str() {
+                Some("--export-compile-commands")
+                    if !export && !run_application && !install_application =>
+                {
+                    export = true;
+                }
                 Some("--allow-package-builds")
-                    if permission == build::PackageBuildPermission::Deny =>
+                    if permission == build::PackageBuildPermission::Workspace =>
                 {
                     permission = build::PackageBuildPermission::Allow;
                 }
@@ -211,6 +247,7 @@ fn run_cli() -> Result<(), CliError> {
                 profile,
                 compiler,
                 run_application,
+                export,
             )
             .map_err(CliError::Build)
         };
@@ -234,6 +271,7 @@ fn run_cli() -> Result<(), CliError> {
                     permission,
                     profile,
                     compiler,
+                    export,
                 )
                 .map_err(CliError::Build);
             }
@@ -311,6 +349,9 @@ fn run_cli() -> Result<(), CliError> {
                     "       {name} new <name>\n",
                     "       {name} init [<name>]\n",
                     "       {name} add <name> --git <repository> (--tag | --branch | --commit) <reference>\n",
+                    "       {name} permissions list | grant <vendor/name> | revoke <vendor/name>\n",
+                    "       {name} add <vendor/name> --version <requirement> [--offline]\n",
+                    "       {name} update --incremental --offline\n",
                     "       {name} add <name> --path <directory>\n",
                     "       {name} remove <name>\n",
                     "       {name} update [<name>] [--locked] [--offline]\n",
@@ -324,9 +365,9 @@ fn run_cli() -> Result<(), CliError> {
                     "       {name} package [--dry-run]\n",
                     "       {name} fetch [--offline]\n",
                     "       {name} tree\n",
-                    "       {name} build [--compiler <gcc|clang>] [--release | --profile <name>] [--allow-package-builds] [--locked] [--offline]\n",
+                    "       {name} build [--compiler <gcc|clang>] [--release | --profile <name>] [--allow-package-builds] [--export-compile-commands] [--locked] [--offline]\n",
                     "       {name} run [--compiler <gcc|clang>] [--release | --profile <name>] [--allow-package-builds] [--locked] [--offline] [-- <arguments>...]\n",
-                    "       {name} test [--compiler <gcc|clang>] [--release | --profile <name>] [--allow-package-builds] [--locked] [--offline]\n",
+                    "       {name} test [--compiler <gcc|clang>] [--release | --profile <name>] [--allow-package-builds] [--export-compile-commands] [--locked] [--offline]\n",
                     "       {name} cache stats | cache clean\n",
                     "       {name} clean\n",
                     "       {name} install --prefix <directory> [--compiler <gcc|clang>] [--release | --profile <name>] [--allow-package-builds] [--locked] [--offline]\n\n",
@@ -355,8 +396,14 @@ fn run_cli() -> Result<(), CliError> {
 fn run_update(args: impl Iterator<Item = OsString>) -> Result<(), CliError> {
     let mut flags = ResolutionFlags::default();
     let mut target = None;
+    let mut incremental = false;
 
     for arg in args {
+        if arg == "--incremental" && !incremental {
+            incremental = true;
+            continue;
+        }
+
         if flags.accept(&arg) {
             continue;
         }
@@ -383,6 +430,20 @@ fn run_update(args: impl Iterator<Item = OsString>) -> Result<(), CliError> {
     } else {
         UpdateSources::LocalAndHttps
     };
+    if incremental {
+        if target.is_some() || flags.locked || !flags.offline {
+            return Err(CliError::UnexpectedArgument(
+                "--incremental (use update --incremental --offline)".into(),
+            ));
+        }
+
+        return workspace::run(&start, None, |root| {
+            let path = project::incremental(root, &cache_root).map_err(CliError::Update)?;
+            println!("Updated lockfile {}", path.display());
+            Ok(())
+        });
+    }
+
     let (mode, action) = if flags.locked {
         (LockfileMode::Verify, "Verified")
     } else {
@@ -406,6 +467,41 @@ fn run_add(args: impl Iterator<Item = OsString>) -> Result<(), CliError> {
     let name = args.next().ok_or(CliError::InvalidAddArguments)?;
     let git_option = args.next().ok_or(CliError::InvalidAddArguments)?;
     let location = args.next().ok_or(CliError::InvalidAddArguments)?;
+
+    if git_option == "--version" {
+        let offline = match args.next() {
+            None => false,
+            Some(flag) if flag == "--offline" && args.next().is_none() => true,
+            _ => return Err(CliError::InvalidAddArguments),
+        };
+        let version = project::VersionRequirement::parse(
+            location.to_str().ok_or(CliError::InvalidAddArguments)?,
+        )
+        .map_err(|_| CliError::InvalidAddArguments)?;
+        let cache = source_cache_root()?;
+        let root = env::current_dir().map_err(CliError::Build)?;
+        let request = Dependency::Registry {
+            registry: crate::registry::DEFAULT_REGISTRY.into(),
+            version,
+        };
+        let edit = project::manifest::add_with_backup(&name, request).map_err(CliError::Project)?;
+        let result = if offline {
+            project::incremental(&root, &cache)
+        } else {
+            project::update_lockfile(&root, &cache)
+        };
+        if let Err(error) = result {
+            edit.rollback().map_err(CliError::Project)?;
+            return Err(CliError::Update(error));
+        }
+
+        println!(
+            "Added dependency {} {}",
+            name.to_string_lossy(),
+            location.to_string_lossy()
+        );
+        return Ok(());
+    }
 
     if git_option == "--path" {
         if args.next().is_some() {

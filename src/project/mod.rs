@@ -13,7 +13,7 @@ mod scaffold;
 mod update;
 pub(crate) mod workspace;
 
-pub(crate) use update::update;
+pub(crate) use update::{incremental, update};
 
 /// Reading, checking, and writing the project's Git lockfile.
 pub mod lockfile;

@@ -14,6 +14,7 @@ const SCRIPT: &str = "docs/examples/fmt-relocation.sh";
 fn variant(source: &Path, configuration: &'static str) -> Variant {
     let manifest = Manifest::read(source).expect("curated fmt manifest");
     let profile = Profile {
+        override_workspace: false,
         cmake_name: configuration,
         cxxflags: Vec::new(),
         ldflags: Vec::new(),

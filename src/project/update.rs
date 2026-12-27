@@ -77,12 +77,38 @@ pub(crate) fn update(
     Ok(path)
 }
 
+pub(crate) fn incremental(start: &Path, cache: &Path) -> Result<PathBuf, UpdateError> {
+    let project = super::find_project(start).map_err(UpdateError::Project)?;
+    let previous = Lockfile::read(&project.root).map_err(UpdateError::Lockfile)?;
+    let graph = resolver::resolve_incremental(&project, cache, previous.as_ref())?;
+
+    if let Some(lock) = previous {
+        for (name, selected) in &graph {
+            if let Some(old) = lock.packages().get(name)
+                && old.source != selected.source
+            {
+                return Err(UpdateError::Incremental(name.clone()));
+            }
+        }
+    }
+
+    Lockfile::apply_graph(
+        &project.root,
+        &project.manifest,
+        &graph,
+        LockfileMode::Write,
+    )
+    .map_err(UpdateError::Lockfile)?;
+    Ok(project.root.join(LOCKFILE_FILE_NAME))
+}
+
 /// A failure during explicit dependency resolution.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum UpdateError {
     Project(ProjectError),
     Locked(LockedSourceError),
+    Incremental(String),
     UnknownPackage(String),
     Lockfile(LockfileError),
     Graph(GraphResolutionError),
@@ -102,6 +128,9 @@ impl fmt::Display for UpdateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Locked(error) => write!(formatter, "{error}"),
+            Self::Incremental(name) => {
+                write!(formatter, "{name}: source changed, run a full update")
+            }
             Self::UnknownPackage(name) => {
                 write!(formatter, "package {name:?} is not in depbolt.lock")
             }
@@ -125,7 +154,7 @@ impl Error for UpdateError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(match self {
             Self::Locked(error) => error,
-            Self::UnknownPackage(_) => return None,
+            Self::UnknownPackage(_) | Self::Incremental(_) => return None,
             Self::Project(error) => error,
             Self::Lockfile(error) => error,
             Self::Graph(error) => error,

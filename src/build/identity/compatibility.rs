@@ -152,6 +152,7 @@ mod tests {
     #[test]
     fn rejects_arbitrary_probe_inputs() {
         let mut profile = Profile {
+            override_workspace: false,
             cmake_name: "Release",
             cxxflags: Vec::new(),
             ldflags: Vec::new(),
@@ -195,6 +196,7 @@ mod tests {
         let gcc = Toolchain::detect().unwrap();
         let clang = Toolchain::detect_for(Compiler::Clang).unwrap();
         let mut settings = Profile {
+            override_workspace: false,
             cmake_name: "Debug",
             cxxflags: Vec::new(),
             ldflags: Vec::new(),

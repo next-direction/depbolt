@@ -17,6 +17,7 @@ pub(crate) mod targets;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use edit::add_with_backup;
 pub use edit::{add_dependency, remove_dependency};
 pub(crate) use parse::{parse_git_request, parse_path_request, parse_registry_request};
 

@@ -4,19 +4,19 @@ Our goal for 1.0 is a dependable way to build C++ projects from source on Linux 
 
 ## Current beta
 
-**1.0.0-beta.2 · Library development in a workspace**
+**1.0.0-beta.3 · Everyday development**
 
-You can now [build and test a library](reference/manifest.md#build-and-test-a-library) as its own project. Use [test dependencies](reference/manifest.md#test-dependencies) for tools such as Catch2. They stay in your lockfile and are omitted from the published manifest. With [local workspace members](advanced-usage/workspaces.md#use-local-members), you can test changes in a dependent project before publishing a new version.
+Feedback from a C++ workspace shaped this release. You can [add a sibling library and approve its builds](advanced-usage/workspaces.md#approve-a-workspace-member), keep locked Zot releases during [offline updates](dependencies/lockfiles.md) and [export compiler settings for your editor](advanced-usage/workspaces.md#editor-setup). Repeated isolated tests can [reuse compiled libraries](advanced-usage/caching.md) such as Catch2.
+
+### Earlier milestones
+
+Beta 2 lets you [build and test a library](reference/manifest.md#build-and-test-a-library) as its own project. Use [test dependencies](reference/manifest.md#test-dependencies) for tools such as Catch2. They stay in your lockfile and are omitted from the published manifest. With [local workspace members](advanced-usage/workspaces.md#use-local-members), you can test changes in a dependent project before publishing a new version.
 
 The first beta introduced the core workflow. You can [create a C++20 project](getting-started/first-project.md), add dependencies from Git, local directories or a Zot registry, and build and test with CMake and Ninja. Commit the [lockfile](dependencies/lockfiles.md) to share resolved versions and source identities. For registry packages, depbolt verifies publisher signatures and can enforce a minimum release age.
 
 This beta is experimental. Read [Experimental status and safe usage](getting-started/experimental.md) before trying it on an existing project.
 
 ## Planned milestones
-
-**1.0.0-beta.3 · Everyday development**
-
-We plan to use depbolt throughout a real C++ project, from installation on a fresh machine to the first dependency upgrade. We want to verify that a library tested locally also works in a separate project after publication. We'll focus on friction when updating depbolt itself, reviewing dependency changes, building offline and installing an application.
 
 **1.0.0-beta.4 · Compatibility and diagnostics**
 

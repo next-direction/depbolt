@@ -1,6 +1,6 @@
 # Local artifact cache v1
 
-On Linux, `build`, `run`, `test` and `install` can reuse CMake library installations. [Zot isolation](build.md#linux-isolation-for-zot) bypasses this cache for the entire graph. Use a private cache and trusted packages. Even hits require `--allow-package-builds`.
+On Linux, `build`, `run`, `test` and `install` can reuse CMake library installations. [Zot isolation](build.md#linux-isolation-for-zot) uses a separate build ID domain and only caches compiled Zot installations. Run the Ninja input check in Bubblewrap. Keep the cache outside the sandbox and restore to a fresh directory. Use a private cache and trusted packages. Always check build permission before reuse.
 
 ## Key and limits
 

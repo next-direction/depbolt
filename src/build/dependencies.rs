@@ -20,6 +20,7 @@ enum Artifact {
 }
 
 pub(super) struct Directories<'a> {
+    pub project: &'a Path,
     pub isolation: Isolation,
     pub comparisons: &'a Path,
     pub inputs: &'a Path,
@@ -38,7 +39,12 @@ pub(super) fn build_packages(
     identities: &mut Identities,
 ) -> io::Result<(BuildInputs, Option<BuildInputs>)> {
     let isolation = directories.isolation;
-    let kinds = check_packages(packages, &manifest.adapters, permission)?;
+    let kinds = check_packages(
+        directories.project,
+        packages,
+        &manifest.adapters,
+        permission,
+    )?;
     let order = build_order(packages)?;
     let mut artifacts = Vec::new();
 
@@ -85,7 +91,9 @@ pub(super) fn build_packages(
 
                 let history = directories.comparisons.join(format!("{file_name}.inputs"));
 
-                if isolation == Isolation::Bubblewrap {
+                if isolation == Isolation::Bubblewrap
+                    && !matches!(package.source, crate::project::PackageSource::Zot { .. })
+                {
                     identities.bypass(name);
                     build()?;
                 } else if library.interface {
@@ -182,11 +190,23 @@ fn tracked_inputs(
     inputs: &BuildInputs,
 ) -> bool {
     let work = directory.join("work");
-    let Ok(output) = Command::new(&toolchain.ninja.path)
-        .current_dir(&work)
-        .args(["-t", "deps"])
-        .output()
-    else {
+    let mut command = Command::new(&toolchain.ninja.path);
+    command.current_dir(&work);
+
+    if inputs.isolation == Isolation::Bubblewrap {
+        if !work.canonicalize().is_ok_and(|path| path == work) {
+            return false;
+        }
+
+        command.arg("-C").arg(&work);
+        let sandbox = super::sandbox::Sandbox::new(inputs, directory, source);
+
+        if sandbox.wrap(&mut command).is_err() {
+            return false;
+        }
+    }
+
+    let Ok(output) = command.args(["-t", "deps"]).output() else {
         return false;
     };
 
@@ -235,6 +255,7 @@ fn tracked_inputs(
 }
 
 fn check_packages<'a>(
+    project: &Path,
     packages: &'a BTreeMap<String, PreparedPackage>,
     adapters: &BTreeMap<String, BuildKind>,
     permission: PackageBuildPermission,
@@ -275,6 +296,15 @@ fn check_packages<'a>(
             kind @ (BuildKind::CmakeInterface { .. }
             | BuildKind::CmakeLibrary { .. }
             | BuildKind::Library { .. }) => {
+                let permission = if permission == PackageBuildPermission::Workspace
+                    && matches!(package.source, crate::project::PackageSource::Path(_))
+                    && super::grants::allowed(project, name, &package.directory)?
+                {
+                    PackageBuildPermission::Allow
+                } else {
+                    permission
+                };
+
                 cmake::check_library(&package.directory, kind, permission, false)
                     .map_err(|problem| error(&problem.to_string()))?;
                 let (cmake_package, target) = cmake::library_names(name, kind);

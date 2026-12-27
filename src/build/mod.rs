@@ -14,6 +14,8 @@ use self::toolchain::{Compiler, Toolchain};
 pub(crate) mod cache;
 mod cmake;
 mod dependencies;
+mod editor;
+pub(crate) mod grants;
 mod identity;
 mod runtime;
 mod sandbox;
@@ -28,6 +30,8 @@ const OWNER: &str = "depbolt-build-v1\n";
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PackageBuildPermission {
     Deny,
+    /// Consult explicit per-user workspace grants for local members only.
+    Workspace,
     Allow,
 }
 
@@ -45,8 +49,16 @@ pub fn build_project(
     cache_root: Option<&Path>,
     permission: PackageBuildPermission,
 ) -> io::Result<PathBuf> {
-    build_project_locked(start, cache_root, permission, "debug", Compiler::Gcc, false)
-        .map(|(artifact, _lock)| artifact)
+    build_project_locked(
+        start,
+        cache_root,
+        permission,
+        "debug",
+        Compiler::Gcc,
+        false,
+        false,
+    )
+    .map(|(artifact, _lock)| artifact)
 }
 
 /// Builds and executes the managed CTest suite under the project lock.
@@ -58,7 +70,7 @@ pub fn test_project(
     cache_root: Option<&Path>,
     permission: PackageBuildPermission,
 ) -> io::Result<()> {
-    test_project_with_profile(start, cache_root, permission, "debug", Compiler::Gcc)
+    test_project_with_profile(start, cache_root, permission, "debug", Compiler::Gcc, false)
 }
 
 pub(crate) fn test_project_with_profile(
@@ -67,6 +79,7 @@ pub(crate) fn test_project_with_profile(
     permission: PackageBuildPermission,
     profile: &str,
     compiler: Compiler,
+    export: bool,
 ) -> io::Result<()> {
     build_project_for(
         start,
@@ -75,6 +88,7 @@ pub(crate) fn test_project_with_profile(
         profile,
         compiler,
         BuildPurpose::Test,
+        export,
     )
     .map(|_| ())
 }
@@ -90,6 +104,7 @@ enum BuildPurpose {
 struct BuildOptions<'a> {
     profile: &'a Profile,
     purpose: BuildPurpose,
+    export: bool,
 }
 
 // Retain the project lock until the caller has finished using the build result.
@@ -100,6 +115,7 @@ pub(crate) fn build_project_locked(
     profile: &str,
     compiler: Compiler,
     run: bool,
+    export: bool,
 ) -> io::Result<(PathBuf, File)> {
     build_project_for(
         start,
@@ -112,6 +128,7 @@ pub(crate) fn build_project_locked(
         } else {
             BuildPurpose::Build
         },
+        export,
     )
     .map(|built| (built.artifact, built.lock))
 }
@@ -129,6 +146,7 @@ fn build_project_for(
     name: &str,
     compiler: Compiler,
     purpose: BuildPurpose,
+    export: bool,
 ) -> io::Result<BuiltProject> {
     let (project, lock) = lock_project(start)?;
 
@@ -307,6 +325,7 @@ fn build_project_for(
             &project.manifest,
             &toolchain,
             dependencies::Directories {
+                project: &project.root,
                 isolation,
                 workspace: library_workspace.path(),
                 inputs: &inputs,
@@ -332,6 +351,7 @@ fn build_project_for(
             test_inputs,
             BuildOptions {
                 profile: &selected,
+                export,
                 purpose,
             },
         )?;
@@ -359,9 +379,14 @@ fn build_project_for(
         &inputs,
         BuildOptions {
             profile: &selected,
+            export,
             purpose,
         },
     )?;
+
+    if export {
+        editor::export(&project.root, &profile, &inputs, &[work])?;
+    }
 
     let (executable, libraries) = if purpose == BuildPurpose::Test {
         (executable, Vec::new())
@@ -399,6 +424,7 @@ pub(crate) fn install_project(
         profile,
         compiler,
         BuildPurpose::Application,
+        false,
     )?;
     runtime::install(&built, &start.join(prefix))
 }

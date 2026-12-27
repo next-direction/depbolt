@@ -119,7 +119,7 @@ fn restore(entry: &Path, key: &str, copy: &Path) -> io::Result<()> {
     Err(io::Error::other("invalid artifact digest"))
 }
 
-fn copy_tree(source: &Path, destination: &Path, key: &str) -> io::Result<String> {
+pub(super) fn copy_tree(source: &Path, destination: &Path, key: &str) -> io::Result<String> {
     tree_digest(source, Some(destination), key)
 }
 

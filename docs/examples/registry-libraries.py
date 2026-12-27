@@ -1,5 +1,6 @@
 """Publish generated libraries to disposable Zot and test a library consumer offline."""
 from pathlib import Path
+import json
 import runpy
 import subprocess
 import tomllib
@@ -43,8 +44,19 @@ int main() {
     original = lock.read_bytes()
     assert tomllib.loads(original.decode())["packages"] == packages
     paths.clear()
-    subprocess.run([test["binary"], "test", "--allow-package-builds", "--offline", "--locked"],
-                   cwd=source, env=env, check=True)
+    command = [test["binary"], "test", "--allow-package-builds", "--offline", "--locked",
+               "--export-compile-commands"]
+    subprocess.run(command, cwd=source, env=env, check=True)
+    editor = source / ".depbolt/build/debug/editor"
+    entries = json.loads((editor / "compile_commands.json").read_text())
+    assert {Path(row["file"]).name for row in entries} == {"root.cpp", "case.cpp"}
+    assert all("libraries-work" not in row["command"] for row in entries)
+    assert list(editor.glob("include-*/probe.hpp"))
+    with (source / "tests/case.cpp").open("a") as stream:
+        stream.write("\n")
+    warm = subprocess.run(command, cwd=source, env=env, check=True, stderr=subprocess.PIPE, text=True)
+    assert "Cache hit next-direction/probe-core" in warm.stderr, warm.stderr
+    assert "Cache hit next-direction/probe-api" in warm.stderr, warm.stderr
     assert not paths and lock.read_bytes() == original
 
     # A local library pulls an external release into a sibling's test graph.
@@ -99,6 +111,22 @@ int main() {
     run("build", "--locked", "--offline")
     run("test", "--locked", "--offline", "--allow-package-builds")
     assert not paths and (checked / "depbolt.lock").read_bytes() == pinned
+
+    # Add a new local edge while retaining already verified remote releases.
+    extra = workspace / "extra"
+    (extra / "include").mkdir(parents=True, exist_ok=True)
+    (extra / "depbolt.toml").write_text((helper / "depbolt.toml").read_text()
+        .split("[dependencies]")[0].replace("test/helper", "test/extra"))
+    (workspace / "depbolt-workspace.toml").write_text(
+        'members = ["checked", "helper", "extra"]\nprefer-local = true\n')
+    existing = (checked / "depbolt.toml").read_text()
+    run("add", "test/extra", "--version", "^1.0.0", "--offline")
+    run("update", "--incremental", "--offline")
+    run("fetch", "--offline")
+    updated = tomllib.loads((checked / "depbolt.lock").read_text())["packages"]
+    assert updated.pop("test/extra")["path"] == "../extra"
+    assert updated == tomllib.loads(pinned.decode())["packages"] and not paths
+    (checked / "depbolt.toml").write_text(existing)
 
     # Select a sibling, then use an explicit alias to switch to the signed release.
     sibling = workspace / "sibling"

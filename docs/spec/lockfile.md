@@ -102,3 +102,7 @@ and root settings when traversing the edge.
 ## Verification
 
 Run `cargo test --locked --test lockfile --test registry_config` with Rust and Git for structural validation, deterministic writes and source mappings.
+
+## Incremental offline updates
+
+`update --incremental --offline` reruns the resolver with one authenticated candidate per previously locked Zot package. Validate registry identity, release version, manifest and archive digests, cached archive, trust and minimum age. Retain the source of each surviving selection. No tag list, new remote candidate or fallback to the network is allowed. Write only after successful validation. This mode excludes a target and `--locked`. The usual full update and targeted update retain their existing semantics.

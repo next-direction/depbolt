@@ -245,6 +245,7 @@ fn configure_command(
         .arg("-B")
         .arg(work)
         .args(["-G", "Ninja"])
+        .arg("-DCMAKE_EXPORT_COMPILE_COMMANDS:BOOL=ON")
         .arg("-DCMAKE_CXX_SCAN_FOR_MODULES:BOOL=OFF")
         .arg(format!("-DCMAKE_BUILD_TYPE:STRING={}", profile.cmake_name))
         .arg(cmake_path(

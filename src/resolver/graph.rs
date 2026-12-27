@@ -91,12 +91,23 @@ pub(crate) fn resolve_targeted(
     resolver.resolve()
 }
 
+pub(crate) fn resolve_incremental(
+    project: &Project,
+    cache_root: &Path,
+    lockfile: Option<&Lockfile>,
+) -> Result<DependencyGraph, GraphResolutionError> {
+    let mut resolver = Resolver::new(project, cache_root, UpdateSources::Offline);
+    resolver.incremental = lockfile;
+    resolver.resolve()
+}
+
 struct IndexedFeatures {
     spec: features::Spec,
     inactive: BTreeMap<String, super::VersionRequirement>,
 }
 
 struct Resolver<'a> {
+    incremental: Option<&'a Lockfile>,
     target: Option<TargetedUpdate<'a>>,
     project: &'a Project,
     cache_root: &'a Path,
@@ -121,6 +132,7 @@ impl<'a> Resolver<'a> {
     fn new(project: &'a Project, cache_root: &'a Path, sources: UpdateSources) -> Self {
         Self {
             project,
+            incremental: None,
             target: None,
             cache_root,
             sources,
@@ -138,6 +150,46 @@ impl<'a> Resolver<'a> {
     fn select_registry_packages(&mut self) -> Result<(), GraphResolutionError> {
         let remote = crate::registry::remote::loader(Some(self.cache_root));
         let load = |url: &str, name: &crate::registry::QualifiedPackageName| {
+            if let Some(lock) = self.incremental {
+                let key = name.to_string();
+                let previous = lock.packages().get(&key).ok_or_else(|| {
+                    io::Error::other("no locked release available, run update online")
+                })?;
+                let PackageSource::Zot {
+                    repository,
+                    manifest_digest,
+                    archive_digest,
+                } = &previous.source
+                else {
+                    return Err(io::Error::other("source changed, run update online"));
+                };
+
+                if repository != &format!("{url}/{name}") {
+                    return Err(io::Error::other("registry changed, run update online"));
+                }
+
+                let client = crate::registry::ZotClient::for_locked(
+                    url,
+                    self.cache_root,
+                    sources::LockedSourceAccess::Offline,
+                )?;
+                let (layer, event, index) =
+                    client.pinned_index(name, manifest_digest, archive_digest)?;
+
+                if previous
+                    .registry
+                    .as_ref()
+                    .is_none_or(|pin| pin.index != url || pin.version != event.version)
+                {
+                    return Err(io::Error::other(
+                        "locked registry or version differs from signed release",
+                    ));
+                }
+
+                client.archive(name, &layer)?;
+                return Ok(index);
+            }
+
             if self.sources != UpdateSources::LocalAndHttps {
                 return Err(io::Error::other(
                     "remote registry resolution requires network access",

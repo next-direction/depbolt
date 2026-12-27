@@ -50,7 +50,7 @@ impl Definition {
         let name = manifest.name.parse()?;
         let table = input.parse::<toml::Table>().map_err(invalid)?;
 
-        for key in ["adapters", "profile", "overrides"] {
+        for key in ["adapters", "overrides"] {
             if table.contains_key(key) {
                 return Err(invalid(format!("{key} cannot be distributed")));
             }
@@ -93,9 +93,10 @@ impl Definition {
         let config = serde_json::to_vec(&config).map_err(invalid)?;
         let event = event::read(&name, &config)?;
         let mut table = table;
-        let release_manifest = table
-            .remove("dev-dependencies")
-            .map(|_| toml::to_string(&table))
+        let development = table.remove("dev-dependencies");
+        let profiles = table.remove("profile");
+        let release_manifest = (development.is_some() || profiles.is_some())
+            .then(|| toml::to_string(&table))
             .transpose()
             .map_err(invalid)?;
         Ok(Self {

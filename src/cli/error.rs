@@ -81,7 +81,7 @@ impl fmt::Display for CliError {
             Self::InvalidAddArguments => write!(
                 formatter,
                 "expected add <name> --git <repository> (--tag | --branch | --commit) \
-                <reference> or add <name> --path <directory>. See --help."
+                <reference>, add <vendor/name> --version <requirement> [--offline] or add <name> --path <directory>. See --help."
             ),
 
             Self::InvalidRegistryArguments => formatter.write_str("invalid registry arguments. See --help."),

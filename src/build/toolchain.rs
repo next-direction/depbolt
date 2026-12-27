@@ -237,8 +237,18 @@ fn find_program(search_path: &OsStr, name: &str) -> io::Result<PathBuf> {
 
 fn probe(search_path: &OsStr, name: &str, argument: &str) -> io::Result<(PathBuf, Output)> {
     let path = find_program(search_path, name)?;
-    let output = process::run(Command::new(&path).arg(argument).env("LC_ALL", "C"))
-        .map_err(io::Error::other)?;
+    let output =
+        process::run(Command::new(&path).arg(argument).env("LC_ALL", "C")).map_err(|error| {
+            if let process::ProcessError::Unsuccessful { output, .. } = &error {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+
+                if !stderr.trim().is_empty() {
+                    return io::Error::other(format!("{error}: {}", stderr.trim()));
+                }
+            }
+
+            io::Error::other(error)
+        })?;
     Ok((path, output))
 }
 
@@ -284,6 +294,24 @@ mod tests {
             directory,
             "ninja",
             "[ \"$1\" = '--version' ] && printf '1.11.1\\n'",
+        );
+    }
+
+    #[test]
+    fn reports_probe_stderr_and_exit_status() {
+        let _guard = SCRIPT_TEST.lock().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        write_tool(
+            directory.path(),
+            "cmake",
+            "echo 'missing module' >&2; exit 1",
+        );
+        let error = probe(directory.path().as_os_str(), "cmake", "--version")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("missing module") && error.contains("exit status: 1"),
+            "{error}"
         );
     }
 

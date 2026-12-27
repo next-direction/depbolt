@@ -39,27 +39,7 @@ impl ZotClient {
         plan: &Plan,
         request: Request,
     ) -> io::Result<(BlobDescriptor, event::Event)> {
-        let trust = self.trusted()?;
-        let doc = self.verified_manifest(name, digest, digest)?;
-
-        if doc.layer.media_type != manifest::SOURCE || doc.layer.digest != archive {
-            return Err(invalid("locked archive digest or layer type mismatch"));
-        }
-
-        let config = self.config_bytes(name, &doc.config)?;
-        let event = event::read(name, &config)?;
-        doc.authenticate(&trust, &event)
-            .map_err(|e| invalid(format!("locked release {name} {digest}: {e}")))?;
-
-        // Only this immutable release participates. No tag list, yanks or newer releases.
-        let index = PackageIndex::read(
-            name,
-            [IndexEntry {
-                manifest_digest: digest,
-                archive_digest: Some(archive),
-                config: &config,
-            }],
-        )?;
+        let (layer, event, index) = self.pinned_index(name, digest, archive)?;
         let mut metadata = remote::metadata(self.registry.clone(), index)?;
         let mut release = metadata
             .versions
@@ -80,7 +60,39 @@ impl ZotClient {
             return Err(invalid("locked graph differs from Zot release metadata"));
         }
 
-        Ok((doc.layer, event))
+        Ok((layer, event))
+    }
+
+    pub(crate) fn pinned_index(
+        &self,
+        name: &QualifiedPackageName,
+        digest: &str,
+        archive: &str,
+    ) -> io::Result<(BlobDescriptor, event::Event, PackageIndex)> {
+        let trust = self.trusted()?;
+        let doc = self.verified_manifest(name, digest, digest)?;
+
+        if doc.layer.media_type != manifest::SOURCE || doc.layer.digest != archive {
+            return Err(invalid("locked archive digest or layer type mismatch"));
+        }
+
+        let config = self.config_bytes(name, &doc.config)?;
+        let event = event::read(name, &config)?;
+        doc.authenticate(&trust, &event)
+            .map_err(|e| invalid(format!("locked release {name} {digest}: {e}")))?;
+
+        // Only this immutable release participates. No tag list, yanks or newer releases.
+        let mut index = PackageIndex::empty(name);
+        index.record(
+            IndexEntry {
+                manifest_digest: digest,
+                archive_digest: Some(archive),
+                config: &config,
+            },
+            event::read(name, &config)?,
+            trust.first_seen(name, digest),
+        )?;
+        Ok((doc.layer, event, index))
     }
 
     pub(crate) fn check_age(

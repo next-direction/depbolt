@@ -20,7 +20,7 @@ Reject unknown fields. Each entry is one argument. Empty strings, control charac
 ## Selection
 
 - `build`, `run`, `test` and `install` accept one `--profile <name>`. The default is `debug`. `--release` selects `release`. Repeated selections and missing or malformed names return 2. Unknown profiles and configuration errors return 1 before building.
-- Lookup stops at the nearest enclosing `depbolt-workspace.toml`. Only explicitly listed members inherit profiles. A local name collision fails even for identical definitions or an unselected profile. A single project can build without its siblings.
+- Lookup stops at the nearest enclosing `depbolt-workspace.toml`. Only explicitly listed members inherit profiles. A local name collision fails unless the local profile sets `override-workspace = true`. This replaces the entire shared definition, including both flag lists. The switch is only valid in project manifests. A single project can build without its siblings.
 - Group commands check availability and conflicts for every member before starting. Members may define the same local name differently. Standalone projects have built-in and local profiles.
 - The root selection applies throughout compilation. Dependency profiles undergo validation but have no effect. Neither flags nor selection change the lockfile.
 

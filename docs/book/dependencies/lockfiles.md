@@ -8,6 +8,7 @@ The manifest describes what you want. Run `depbolt update` to write the selected
 | `depbolt fetch [--offline]` | Verify [locked sources](registries.md#fetch-locked-sources). Without the flag, fetch missing objects. |
 | `depbolt update --locked` | Fails if resolution would change the lockfile. New releases can cause this even when a locked build succeeds. |
 | `depbolt update --offline` | May update the lockfile using local sources and cached references. Cached HTTPS Git branches and tags may be stale. Zot resolution requires fresh tag lists and fails offline. |
+| `depbolt update --incremental --offline` | Recompute local edges with the existing Zot releases. Each retained release needs its verified metadata, archive and valid trust data. New registry selections or incompatible versions require an online update. Failure preserves the previous lockfile. |
 | `depbolt update image-codec --locked --offline` | Checks a targeted update locally without changing the lockfile. |
 
 Offline mode governs depbolt's fetching. Only [builds and tests with Zot dependencies](registries.md#build-from-zot) use network isolation. Applications started with `run` have normal host access.

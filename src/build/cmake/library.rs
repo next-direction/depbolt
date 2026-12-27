@@ -191,6 +191,18 @@ pub(in crate::build) fn build_root_library(
         testing.then_some(tests),
     )?;
 
+    if options.export {
+        super::super::editor::export(
+            &project.root,
+            profile,
+            test_inputs.as_ref().unwrap_or(&inputs),
+            &[
+                &workspace.join("_root/work"),
+                &workspace.join("_consumer-build"),
+            ],
+        )?;
+    }
+
     let Some(prefix) = prefix else {
         return Ok(inputs.includes[0].clone());
     };

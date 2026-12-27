@@ -237,7 +237,7 @@ into a temporary directory. Library builds, application builds and tests
 run with a clean environment and no external network. They can read system
 tools, declared sources and required dependencies. Keep secrets out of
 source trees. Only temporary files and each step's working outputs are
-writable. Each build starts fresh. The printed executable path ends in
+writable. Each build uses a fresh tree and can [reuse local library installations](../advanced-usage/caching.md). The printed executable path ends in
 `isolated/bin/<target>`.
 
 **Running an application** with `depbolt run` executes it on the host with

@@ -1,5 +1,5 @@
 mod graph;
-pub(crate) use graph::{TargetedUpdate, resolve_targeted};
+pub(crate) use graph::{TargetedUpdate, resolve_incremental, resolve_targeted};
 pub(crate) mod solve;
 pub(crate) mod version_requirement;
 

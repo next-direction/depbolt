@@ -46,3 +46,11 @@ in the consuming project's version selection. The invoking project
 controls registry access. Record relative mutable paths using lock
 schema 8 and validate the mapping on locked access. Switching sources
 requires update. Packaging retains ordinary registry requirements.
+
+## Personal build grants
+
+CLI builds consult the user configuration outside the workspace. A grant binds the canonical workspace directory, qualified package name and listed member directory. Match only a resolved path dependency of another member of that workspace. Check membership again before reuse. Repository settings, Git, Zot and paths outside the workspace cannot grant permission. The explicit invocation flag authorizes all packages. See [grant management](../book/advanced-usage/workspaces.md#approve-a-workspace-member).
+
+## Editor export
+
+On explicit request combine the root and test CMake databases, discard probes, map dependency include directories to persistent copies under the profile and replace the prior editor export after success. Never run commands from the database. Keep the build and test dependency closures distinct.

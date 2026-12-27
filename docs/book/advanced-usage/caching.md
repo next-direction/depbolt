@@ -6,7 +6,7 @@
 | Artifact cache | Installed CMake libraries across projects on this machine |
 | Ninja | Unchanged build outputs within one build directory |
 
-[Zot builds](../dependencies/registries.md#build-from-zot) reuse verified source archives and bypass the artifact cache and incremental Ninja builds for the entire graph.
+[Zot builds](../dependencies/registries.md#build-from-zot) can reuse eligible compiled Zot libraries in a private local cache. For example, after a test-only edit, expect `Cache hit depbolt/catch2` when testing with the same toolchain and settings. depbolt still verifies signatures, release age, locked archives and permissions. Isolated builds use distinct cache keys and fresh Ninja trees. Never share a writable cache with untrusted users.
 
 For a trusted local project with a compiled CMake library, run `depbolt build --allow-package-builds` twice in the same shell. With a cold cache, an eligible library should show `Cache miss` followed by `Cache hit`. A second application can reuse the same library while compiling its own sources. An unchanged application may also report `ninja: no work to do.`
 

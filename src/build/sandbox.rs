@@ -39,7 +39,7 @@ impl Isolation {
         }
 
         eprintln!(
-            "Bubblewrap isolation for Zot build and tests; no external network or binary cache."
+            "Bubblewrap isolation for Zot build and tests; no external network. Verified local artifact reuse enabled for eligible Zot packages."
         );
         Ok(())
     }

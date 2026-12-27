@@ -235,6 +235,13 @@ fn workspace_and_local_profiles_work_directly_and_together() {
         assert_eq!(output.matches("100% tests passed").count(), 2);
     }
 
+    append_profile(
+        &group.join("two"),
+        "[profile.shared]\noverride-workspace = true\ninherits = 'release'\ncxxflags = ['-DVALUE=2']\n",
+    );
+    invoke(&group, &["build", "--profile", "shared"], 0);
+    invoke(&group, &["test", "--profile", "shared"], 0);
+
     let copy = root.join("copy");
     fs::create_dir_all(copy.join("src")).unwrap();
 
@@ -337,6 +344,41 @@ include = ["src/", "include/"]
     invoke(root, &["update"], 0);
     let lock = fs::read(client.join("depbolt.lock")).unwrap();
     assert!(invoke(&client, &["build"], 1).contains("--allow-package-builds"));
+    let config = tempfile::tempdir().unwrap();
+    let run = |start: &Path, args: &[&str], success| {
+        let output = Command::new(env!("CARGO_BIN_EXE_depbolt"))
+            .env("XDG_CONFIG_HOME", config.path())
+            .current_dir(start)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.success(), success, "{output:?}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    run(root, &["permissions", "grant", "demo/core"], true);
+    assert!(run(root, &["permissions", "list"], true).contains("demo/core"));
+    run(&client, &["build"], true);
+    let other = root.join("other");
+    fs::create_dir_all(other.join("src")).unwrap();
+    fs::create_dir_all(other.join("include")).unwrap();
+
+    for file in ["depbolt.toml", "src/core.cpp", "include/core.hpp"] {
+        fs::copy(core.join(file), other.join(file)).unwrap();
+    }
+
+    let config_file = client.join(".depbolt/config.toml");
+    let original = fs::read_to_string(&config_file).unwrap();
+    fs::write(
+        &config_file,
+        original.replace("../packages/core", "../other"),
+    )
+    .unwrap();
+    run(&client, &["update", "--offline"], true);
+    run(&client, &["build"], false);
+    fs::write(&config_file, original).unwrap();
+    run(&client, &["update", "--offline"], true);
+    run(root, &["permissions", "revoke", "demo/core"], true);
+    run(&client, &["build"], false);
     invoke(root, &["build", "--allow-package-builds"], 0);
     assert!(
         core.join(".depbolt/build/debug/library/lib/libdepbolt_demo_core.so")
@@ -401,6 +443,35 @@ include = ["include/"]
 }
 
 #[test]
+fn version_add_resolves_a_sibling_without_publishing_a_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join(FILE),
+        "members=['api','core']\nprefer-local=true\n",
+    )
+    .unwrap();
+    library(root, "core", "");
+    library(root, "api", "");
+    let api = root.join("api");
+    invoke(&api, &["add", "demo/core", "--version", "^1.0.0"], 0);
+    let text = fs::read_to_string(api.join("depbolt.toml")).unwrap();
+    assert!(
+        text.contains("\"demo/core\" = \"^1.0.0\"") && !text.contains("../core"),
+        "{text}"
+    );
+    assert!(invoke(&api, &["tree"], 0).contains("demo/core (path ../core)"));
+    let lock = fs::read(api.join("depbolt.lock")).unwrap();
+    invoke(
+        &api,
+        &["add", "demo/other", "--version", "^1.0.0", "--offline"],
+        1,
+    );
+    assert_eq!(lock, fs::read(api.join("depbolt.lock")).unwrap());
+    assert_eq!(text, fs::read_to_string(api.join("depbolt.toml")).unwrap());
+}
+
+#[test]
 fn local_members_obey_ranges_and_exclude_nested_dev_edges() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -459,7 +530,11 @@ fn test_dependencies_are_absent_from_build_and_archive() {
         "members=['api','runner']\nprefer-local=true",
     )
     .unwrap();
-    library(root, "api", "[dev-dependencies]\n'demo/runner'='1.0.0'");
+    library(
+        root,
+        "api",
+        "[dev-dependencies]\n'demo/runner'='1.0.0'\n[profile.check]\ninherits='debug'\ncxxflags=['-Wall']",
+    );
     library(root, "runner", "");
     let api = root.join("api");
     fs::create_dir(api.join("src")).unwrap();
@@ -494,5 +569,6 @@ fn test_dependencies_are_absent_from_build_and_archive() {
         .unwrap()
         .read_to_string(&mut text)
         .unwrap();
+    assert!(!text.contains("profile") && !text.contains("-Wall"));
     assert!(!text.contains("dev-dependencies") && !text.contains("runner"));
 }
