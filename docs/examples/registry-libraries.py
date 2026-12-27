@@ -74,8 +74,10 @@ ldflags = ["-fsanitize={sanitizer}"]
 """)
         run = subprocess.run([*command, "--profile", "checked"], cwd=source, env=env,
                              check=True, stderr=subprocess.PIPE, text=True)
-        for package in ("core", "api"):
-            assert f"Cache {expected} next-direction/probe-{package}" in run.stderr, run.stderr
+        # The second invocation upgrades only the API. Both core variants are warm.
+        core = "hit" if packages["next-direction/probe-api"]["version"] == "1.1.1" else expected
+        assert f"Cache {core} next-direction/probe-core" in run.stderr, run.stderr
+        assert f"Cache {expected} next-direction/probe-api" in run.stderr, run.stderr
         database = source / ".depbolt/build/profiles/checked/editor/compile_commands.json"
         for row in json.loads(database.read_text()):
             assert ("-Werror" in row["command"]) == bool(warnings)
